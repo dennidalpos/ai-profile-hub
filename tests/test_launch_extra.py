@@ -215,13 +215,43 @@ def test_claude_msix_activation_needs_the_start_menu_identity():
         launch.activate_claude_msix(["--user-data-dir=x"])
 
 
-def test_windows_package_blocks_the_known_bad_claude_version(tmp_path):
-    with (patch.object(launch, "powershell", return_value=f"{tmp_path}\n2.42304.1.0\n"),
+def test_windows_package_blocks_the_known_bad_claude_version():
+    with (patch.object(launch, "powershell", return_value="Claude_2.42304.1.0_x64__publisher\n"),
           pytest.raises(ValueError, match="Update Claude Desktop")):
         launch.windows_package(("claude", "desktop"))
     with patch.object(launch, "powershell", return_value=""):
         assert launch.windows_package(("claude", "desktop")) is None
     assert launch.windows_package(("gemini", "ide")) is None
+
+
+@pytest.mark.parametrize("name", ["ChatGPT.exe", "Codex.exe"])
+def test_windows_package_uses_package_identity_without_reading_install_location(tmp_path, name):
+    full_name = "OpenAI.Codex_26.1120.6357.0_x64__publisher"
+    binary = tmp_path / "app" / name
+    binary.parent.mkdir()
+    binary.touch()
+    with (patch.object(launch, "powershell", return_value=f"{full_name}\n") as powershell,
+          patch.object(launch, "windows_package_path", return_value=tmp_path) as package_path):
+        assert launch.windows_package(("chatgpt", "desktop")) == binary
+    package_path.assert_called_once_with(full_name)
+    assert "Sort-Object Version -Descending" in powershell.call_args.args[0]
+    assert "-ExpandProperty PackageFullName" in powershell.call_args.args[0]
+    assert "InstallLocation" not in powershell.call_args.args[0]
+    assert powershell.call_args.kwargs["timeout"] == 30
+
+
+def test_store_detection_timeout_keeps_standalone_fallback(tmp_path, monkeypatch):
+    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path))
+    monkeypatch.delenv("ProgramFiles", raising=False)
+    profile = Profile("", "chatgpt", "Audit", "desktop")
+    standalone = tmp_path / "Programs" / "Codex" / "Codex.exe"
+    with (patch.object(launch.sys, "platform", "win32"),
+          patch.object(launch, "powershell", side_effect=subprocess.TimeoutExpired(["powershell"], 30))):
+        with pytest.raises(OSError, match="Windows Store detection for OpenAI.Codex timed out after 30 seconds"):
+            launch.find_binary(profile)
+        standalone.parent.mkdir(parents=True)
+        standalone.write_bytes(b"MZ")
+        assert launch.find_binary(profile) == standalone
 
 
 def test_local_command_isolates_each_product(tmp_path):

@@ -12,7 +12,8 @@ from uuid import UUID
 
 from .catalog import CLI_NAMES, TARGETS, URLS
 from .store import data_root
-from .platform_tools import USER_ENVIRONMENT_JOURNAL, detached, open_terminal, powershell, private_directory, desktop_processes, temporary_user_environment, terminate_processes
+from .platform_tools import (USER_ENVIRONMENT_JOURNAL, desktop_processes, detached, open_terminal, powershell,
+                             private_directory, temporary_user_environment, terminate_processes, windows_package_path)
 
 
 @dataclass(frozen=True)
@@ -115,22 +116,31 @@ LINUX_DESKTOP = {
     ("gemini", "ide"): ("antigravity-ide",),
     ("gemini", "desktop"): ("antigravity",),
 }
+WINDOWS_STORE_TIMEOUT = 30
 
 
 def windows_package(key):
     package = {("claude", "desktop"): "Claude", ("chatgpt", "desktop"): "OpenAI.Codex"}.get(key)
     if not package:
         return None
-    response = powershell(f"Get-AppxPackage -Name '{package}' | Sort-Object Version -Descending | "
-                          "Select-Object -First 1 | ForEach-Object { $_.InstallLocation; $_.Version }")
-    lines = response.strip().splitlines()
-    if len(lines) < 2:
+    try:
+        # Read the package identity only. Accessing InstallLocation through Appx can hang.
+        full_name = powershell(f"Get-AppxPackage -Name '{package}' | Sort-Object Version -Descending | "
+                               "Select-Object -First 1 -ExpandProperty PackageFullName",
+                               timeout=WINDOWS_STORE_TIMEOUT).strip()
+    except subprocess.TimeoutExpired as error:
+        raise OSError(f"Windows Store detection for {package} timed out after {WINDOWS_STORE_TIMEOUT} seconds. "
+                      "Refresh detection or choose the executable in the profile editor.") from error
+    except subprocess.CalledProcessError as error:
+        raise OSError(f"Windows could not query the Store package for {package}. "
+                      "Refresh detection or choose the executable in the profile editor.") from error
+    if not full_name:
         return None
-    location, version = lines[:2]
-    if package == "Claude" and version.split(".")[:2] == ["2", "42304"]:
+    if package == "Claude" and full_name.lower().startswith("claude_2.42304."):
         raise ValueError("Update Claude Desktop. MSIX version 2.42304.x may ignore the separate profile.")
+    location = windows_package_path(full_name)
     names = ("Claude.exe",) if package == "Claude" else ("ChatGPT.exe", "Codex.exe")
-    return next((path for name in names if (path := Path(location) / "app" / name).is_file()), None)
+    return next((path for name in names if (path := location / "app" / name).is_file()), None)
 
 
 def activate_claude_msix(argv):
@@ -201,13 +211,20 @@ def binary_candidates(key):
             for bundle, binary in MAC_BUNDLES[key]:
                 yield base / f"{bundle}.app" / "Contents" / "MacOS" / binary
     elif sys.platform == "win32":
-        package = windows_package(key)
-        if package:
-            yield package
+        package_error = None
+        try:
+            package = windows_package(key)
+        except OSError as error:
+            package_error = error
+        else:
+            if package:
+                yield package
         for base in (os.environ.get("LOCALAPPDATA"), os.environ.get("ProgramFiles")):
             if base:
                 for name in WINDOWS_DESKTOP[key]:
                     yield Path(base) / name
+        if package_error is not None:
+            raise package_error
     else:
         for name in LINUX_DESKTOP[key]:
             path = shutil.which(name)

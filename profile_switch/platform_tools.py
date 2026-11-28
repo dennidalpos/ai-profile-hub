@@ -20,12 +20,30 @@ def windows_powershell():
     return Path(root) / "System32/WindowsPowerShell/v1.0/powershell.exe"
 
 
-def powershell(script):
+def powershell(script, *, timeout=12):
     prefix = "$ErrorActionPreference = 'Stop'; [Console]::OutputEncoding = [Text.UTF8Encoding]::new($false); "
     # A GUI launched without a console can have an invalid standard input handle.
     return subprocess.run([str(windows_powershell()), "-NoProfile", "-NonInteractive", "-Command", prefix + script],
                           check=True, stdin=subprocess.DEVNULL, capture_output=True, encoding="utf-8-sig", errors="replace",
-                          timeout=12, creationflags=subprocess.CREATE_NO_WINDOW).stdout
+                          timeout=timeout, creationflags=subprocess.CREATE_NO_WINDOW).stdout
+
+
+def windows_package_path(full_name):
+    import ctypes
+    from ctypes import wintypes
+
+    get_path = ctypes.WinDLL("kernel32").GetPackagePathByFullName
+    get_path.argtypes = (wintypes.LPCWSTR, ctypes.POINTER(ctypes.c_uint32), wintypes.LPWSTR)
+    get_path.restype = wintypes.LONG
+    length = ctypes.c_uint32()
+    result = get_path(full_name, ctypes.byref(length), None)
+    if result != 122:  # ERROR_INSUFFICIENT_BUFFER
+        raise ctypes.WinError(result)
+    path = ctypes.create_unicode_buffer(length.value)
+    result = get_path(full_name, ctypes.byref(length), path)
+    if result:
+        raise ctypes.WinError(result)
+    return Path(path.value)
 
 
 class ProfileDirectoryAccessError(PermissionError):
