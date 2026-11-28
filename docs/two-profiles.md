@@ -1,8 +1,8 @@
 # Set up work and personal profiles
 
-Create two profiles in AI Profile Hub for the same client, one for each account. Start with the [README setup](../README.md#quick-start). Install Chrome or Chromium for web profiles, or install the terminal or desktop client you choose.
+Create two profiles in AI Profile Hub for the same client, one for each account. Start with the [README setup](../REFERENCE.md#quick-start). Install Chrome or Chromium for web profiles, or install the terminal or desktop client you choose.
 
-On Windows, Microsoft Defender or SmartScreen can interrupt the unsigned EXE. See [Windows Defender and SmartScreen](../README.md#windows-defender-and-smartscreen).
+On Windows, Microsoft Defender or SmartScreen can interrupt the unsigned EXE. See [Windows Defender and SmartScreen](../REFERENCE.md#windows-defender-and-smartscreen).
 
 ## Create the pair
 
@@ -44,11 +44,11 @@ For **Antigravity CLI (agy) · experimental**, save **Antigravity Work** and **A
 
 ## Experimental desktop profiles
 
-Choose the same desktop client for both profiles. Hub offers **Claude Desktop**, **ChatGPT desktop app**, **Antigravity IDE** and **Antigravity App**. If another instance of that client is running, **Sign in** lists its process names and PIDs and offers to force close them after you confirm. On Windows, Hub also registers a temporary link handler so the browser return for Claude Desktop or Codex reaches the profile you are signing in. Assign the link types shown in Windows Default apps to it once; Hub removes the entry afterwards ([details](../README.md#sign-in-return-for-codex-desktop-on-windows)). Select one profile and choose **Sign in**. Complete sign-in in the client window. Quit the client before repeating the process for the second profile. [Desktop client limitations](../README.md#available-clients-and-limitations).
+Choose the same desktop client for both profiles. Hub offers **Claude Desktop**, **ChatGPT desktop app**, **Antigravity IDE** and **Antigravity App**. If another instance of that client is running, **Sign in** lists its process names and PIDs and offers to force close them after you confirm. On Windows, Hub also registers a temporary link handler so the browser return for Claude Desktop or Codex reaches the profile you are signing in. Assign the link types shown in Windows Default apps to it once; Hub removes the entry afterwards ([details](../REFERENCE.md#sign-in-return-for-codex-desktop-on-windows)). Select one profile and choose **Sign in**. Complete sign-in in the client window. Quit the client before repeating the process for the second profile. [Desktop client limitations](../REFERENCE.md#available-clients-and-limitations).
 
 Once both profiles are signed in, select both and choose **Open selected**. Check the account in each window. Change a local preference in one window, then close and reopen both profiles to confirm that each window keeps its own account and settings. If opening the second profile focuses the first window or either account changes, record the operating system and client version. These checks are required for each desktop client version. Antigravity normally shares credentials across its local clients. [Antigravity authentication](https://antigravity.google/docs/install)
 
-For ChatGPT and Antigravity, start with **New profile** even if you already use the desktop app. If Hub cannot find the installed client, set its executable under **Advanced settings**. To bring MCP servers, settings or history from the original client into a profile, see [Reuse existing profiles](../README.md#reuse-existing-profiles).
+For ChatGPT and Antigravity, start with **New profile** even if you already use the desktop app. If Hub cannot find the installed client, set its executable under **Advanced settings**. To bring MCP servers, settings or history from the original client into a profile, see [Reuse existing profiles](../REFERENCE.md#reuse-existing-profiles).
 
 ## Check both accounts
 
@@ -68,4 +68,4 @@ To start a profile without opening Hub, use **More → Create desktop shortcut**
 
 Close both sessions. Reopen the work profile by itself and confirm the account or workspace in the client. Close it, reopen the personal profile and check that identity too. A profile name is the label you entered. The client window or terminal shows the account in use.
 
-The [six-profile overview in the README](../README.md#ai-profile-hub) and the screenshots above were captured from the Windows Qt app with synthetic profiles in **Dark** appearance. [Reproduce the captures](verification.md#reproduce).
+The [six-profile overview in the README](../REFERENCE.md#ai-profile-hub) and the screenshots above were captured from the Windows Qt app with synthetic profiles in **Dark** appearance. [Reproduce the captures](verification.md#reproduce).

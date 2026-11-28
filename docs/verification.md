@@ -2,7 +2,7 @@
 
 ## Windows download compatibility
 
-The [system requirements](../README.md#system-requirements) describe the bundled runtime baseline and the operating systems tested with Hub. The Windows sign-in check queries `Win32_Process` in the current Windows session and uses the executable name even when Windows does not expose the command line. The check does not depend on a particular Chrome profile, installation path, or user name. Windows and the provider handle the browser return. [Microsoft Win32_Process documentation](https://learn.microsoft.com/en-us/windows/win32/cimwin32prov/win32-process) · [Windows URI activation](https://learn.microsoft.com/en-us/windows/apps/develop/launch/launch-default-app)
+The [system requirements](../REFERENCE.md#system-requirements) describe the bundled runtime baseline and the operating systems tested with Hub. The Windows sign-in check queries `Win32_Process` in the current Windows session and uses the executable name even when Windows does not expose the command line. The check does not depend on a particular Chrome profile, installation path, or user name. Windows and the provider handle the browser return. [Microsoft Win32_Process documentation](https://learn.microsoft.com/en-us/windows/win32/cimwin32prov/win32-process) · [Windows URI activation](https://learn.microsoft.com/en-us/windows/apps/develop/launch/launch-default-app)
 
 On 2026-11-15, the rebuilt x64 EXE passed the single-file help, GUI startup and synthetic CLI smoke checks on Windows 11 Pro 26H2 (build 26300.9974). The test copied only the executable to an empty folder, used a system-only `PATH` and cleared Python and Qt environment overrides. The source suite passed 71 tests and 14 subtests. Process detection identified a running Claude Desktop 5.11492.5.0 without an administrator token. Clean-machine testing and the live browser return with Google remain pending.
 
@@ -18,11 +18,11 @@ On 2026-11-26 the installed Store packages were Claude Desktop 6.28899.6.0, Code
 
 On the same Windows release, paired synthetic Hub profiles opened two simultaneous windows for Codex desktop (Store package 26.1111.2228.0) and two for Claude Desktop (Store package 5.11492.5.0). All four dedicated desktop directories contained app data. The Codex launcher supplied a separate `CODEX_ELECTRON_USER_DATA_PATH` and `CODEX_HOME` to each instance. The Antigravity App 2.32.1 launch was blocked by Windows error 740 because the local installation has a machine-wide `RUNASADMIN` compatibility setting. Account isolation, browser return, and settings persistence after restart still require real sign-in tests.
 
-The Windows profile permission regression test reads the ACL of a new synthetic session folder and verifies that the current user's SID has inheritable access. The documented repair command also passed on a synthetic folder with an existing settings file, whose contents were preserved. Repairing an existing folder created under elevation requires an administrator session under the same Windows account. [Windows profile folder permissions](../README.md#windows-profile-folder-permissions)
+The Windows profile permission regression test reads the ACL of a new synthetic session folder and verifies that the current user's SID has inheritable access. The documented repair command also passed on a synthetic folder with an existing settings file, whose contents were preserved. Repairing an existing folder created under elevation requires an administrator session under the same Windows account. [Windows profile folder permissions](../REFERENCE.md#windows-profile-folder-permissions)
 
 A user reported that Chrome showed the external-app prompt after Google sign-in, and that the Claude Desktop profile opened by Hub remained signed out after the prompt. The installed Claude 5.11492.5.0 package registers the `claude` protocol with Windows at the application level. The Hub sign-in result directs Windows users to the provider's email code flow in the original Claude Desktop window. Verify that flow with test accounts before qualifying desktop sign-in. [Claude sign-in help](https://support.claude.com/en/articles/13189465-log-in-to-your-claude-account)
 
-The packaged Windows link handler forwarded a synthetic Google return to the selected profile of two running Claude Desktop 5.11492.5.0 instances. Only that profile logged receipt, and Claude rejected the synthetic code as expected. The named-pipe tests cover a competing relay, expiration, closing Hub, and one-time delivery. The handler registration and real Google sign-in still need a user acceptance test. [Setup instructions](../README.md#google-sign-in-for-claude-desktop-on-windows)
+The packaged Windows link handler forwarded a synthetic Google return to the selected profile of two running Claude Desktop 5.11492.5.0 instances. Only that profile logged receipt, and Claude rejected the synthetic code as expected. The named-pipe tests cover a competing relay, expiration, closing Hub, and one-time delivery. The handler registration and real Google sign-in still need a user acceptance test. [Setup instructions](../REFERENCE.md#google-sign-in-for-claude-desktop-on-windows)
 
 During user testing, Windows identified Hub as the selected handler, while the managed Claude session directory rejected access from a standard Windows token. The revised relay dispatches Claude from the already-running Hub process. A synthetic return reached only the selected Claude window with separate Hub and browser data roots. The browser-side helper did not open a profile database, and the diagnostic log contained event names without callback data.
 
@@ -91,7 +91,7 @@ The [Google authentication audit](google-authentication.md) records the reviewed
 
 ## Reproduce
 
-Start with the virtual environment from [Quick start](../README.md#quick-start). Use the Windows commands below from the repository root.
+Start with the virtual environment from [Quick start](../REFERENCE.md#quick-start). Use the Windows commands below from the repository root.
 
 ```powershell
 .\run.cmd --smoke-test
