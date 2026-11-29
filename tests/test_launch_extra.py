@@ -251,6 +251,7 @@ def test_store_detection_timeout_keeps_standalone_fallback(tmp_path, monkeypatch
             launch.find_binary(profile)
         standalone.parent.mkdir(parents=True)
         standalone.write_bytes(b"MZ")
+        standalone.chmod(0o755)  # executable() checks X_OK, which Linux enforces.
         assert launch.find_binary(profile) == standalone
 
 
