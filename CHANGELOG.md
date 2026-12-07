@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+- Desktop shortcuts on Windows: a profile name with a typographic apostrophe (`’`) could end the PowerShell string and run the rest of the name as a command. Shortcut values are now passed as environment variables.
+- Shortcut file names now replace a backslash and drop a trailing dot or space left after truncation to 80 characters.
+
+### Changed
+- PySide6 and Shiboken 6.12.1 and Nuitka 4.4.1. The Qt component notices are updated and moved to `docs/licenses/qt-6.12.1/`.
+
 ## 0.1.1 - 2026-11-19
 
 ### Added

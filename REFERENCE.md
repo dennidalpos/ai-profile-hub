@@ -6,7 +6,7 @@ AI Profile Hub is a desktop launcher for **Windows, macOS and Linux**. Use it to
 
 ## System requirements
 
-The bundled Qt 6.12.0 runtime sets the desktop baseline below. Download a package built for your operating system and processor. The Windows standalone EXE bundles Python and Qt. Browsers and provider clients are installed separately and have their own requirements.
+The bundled Qt 6.12.1 runtime sets the desktop baseline below. Download a package built for your operating system and processor. The Windows standalone EXE bundles Python and Qt. Browsers and provider clients are installed separately and have their own requirements.
 
 | Operating system | Runtime baseline | Hub verification |
 | --- | --- | --- |

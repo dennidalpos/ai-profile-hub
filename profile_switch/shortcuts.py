@@ -8,12 +8,12 @@ import sys
 
 from .platform_tools import application_command, powershell
 
-INVALID_NAME = re.compile(r'[<>:"/\|?*\x00-\x1f]')
+INVALID_NAME = re.compile(r'[<>:"/\\|?*\x00-\x1f]')
 
 
 def shortcut_name(title):
-    name = INVALID_NAME.sub("-", title).strip(" .-") or "AI Profile Hub"
-    return name[:80]
+    # Strip after truncating: Windows drops a trailing dot or space from a file name.
+    return INVALID_NAME.sub("-", title)[:80].strip(" .-") or "AI Profile Hub"
 
 
 def desktop_directory():
@@ -65,14 +65,17 @@ def create_shortcut(title, arguments=(), directory=None, command=None):
     name = shortcut_name(title)
     if sys.platform == "win32":
         path = _unique(directory / f"{name}.lnk")
-        quote = lambda text: str(text).replace("'", "''")
+        # Values travel as environment variables so no profile name is ever parsed as script.
         powershell(
             "$shell = New-Object -ComObject WScript.Shell; "
-            f"$link = $shell.CreateShortcut('{quote(path)}'); "
-            f"$link.TargetPath = '{quote(argv[0])}'; "
-            f"$link.Arguments = '{quote(subprocess.list2cmdline(argv[1:]))}'; "
-            f"$link.WorkingDirectory = '{quote(Path(argv[0]).parent)}'; "
-            f"$link.Description = '{quote(title)}'; $link.Save()")
+            "$link = $shell.CreateShortcut($env:AI_HUB_LINK_PATH); "
+            "$link.TargetPath = $env:AI_HUB_LINK_TARGET; "
+            "$link.Arguments = $env:AI_HUB_LINK_ARGS; "
+            "$link.WorkingDirectory = $env:AI_HUB_LINK_DIR; "
+            "$link.Description = $env:AI_HUB_LINK_TITLE; $link.Save()",
+            values={"AI_HUB_LINK_PATH": path, "AI_HUB_LINK_TARGET": argv[0],
+                    "AI_HUB_LINK_ARGS": subprocess.list2cmdline(argv[1:]),
+                    "AI_HUB_LINK_DIR": Path(argv[0]).parent, "AI_HUB_LINK_TITLE": title})
     elif sys.platform == "darwin":
         path = _unique(directory / f"{name}.command")
         path.write_text("#!/bin/sh\nexec " + shlex.join(argv) + "\n", encoding="utf-8")

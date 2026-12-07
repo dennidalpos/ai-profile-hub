@@ -10,6 +10,8 @@ from profile_switch import shortcuts, updates
 def test_shortcut_name_is_a_safe_file_name():
     assert shortcuts.shortcut_name('a/b:c*"d') == "a-b-c--d"
     assert shortcuts.shortcut_name("...") == "AI Profile Hub"
+    assert shortcuts.shortcut_name(r"a\b") == "a-b"
+    assert shortcuts.shortcut_name("x" * 79 + " y") == "x" * 79
 
 
 @pytest.mark.skipif(sys.platform == "win32", reason="POSIX launchers")
@@ -24,10 +26,22 @@ def test_shortcut_is_executable_never_overwrites_and_quotes_arguments(tmp_path):
 
 def test_windows_shortcut_passes_target_and_arguments_to_powershell(tmp_path):
     with patch.object(shortcuts.sys, "platform", "win32"), patch.object(shortcuts, "powershell") as run:
-        path = shortcuts.create_shortcut("It's", ["--launch", "x y"], tmp_path, [r"C:\Hub\hub.exe"])
-    script = run.call_args.args[0]
-    assert path.suffix == ".lnk" and r"TargetPath = 'C:\Hub\hub.exe'" in script
-    assert "'--launch \"x y\"'" in script and "It''s" in script
+        path = shortcuts.create_shortcut("It\u2019s'; x", ["--launch", "x y"], tmp_path, [r"C:\Hub\hub.exe"])
+    script, values = run.call_args.args[0], run.call_args.kwargs["values"]
+    assert path.suffix == ".lnk" and "It" not in script and "hub.exe" not in script
+    assert values["AI_HUB_LINK_TARGET"] == r"C:\Hub\hub.exe" and values["AI_HUB_LINK_ARGS"] == '--launch "x y"'
+    assert values["AI_HUB_LINK_TITLE"] == "It\u2019s'; x" and values["AI_HUB_LINK_PATH"] == path
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="Windows Script Host shortcut")
+def test_windows_shortcut_keeps_typographic_quotes_as_text(tmp_path):
+    marker = tmp_path / "injected"
+    title = f"Dell\u2019ufficio\u2019; New-Item '{marker}'; \u2018"
+    path = shortcuts.create_shortcut(title, ["--launch", "x"], tmp_path, [r"C:\Windows\System32\notepad.exe"])
+    assert path.is_file() and not marker.exists()
+    from profile_switch.platform_tools import powershell
+    read = powershell("(New-Object -ComObject WScript.Shell).CreateShortcut($env:P).Description", values={"P": path})
+    assert read.strip() == title
 
 
 def test_manifest_selects_this_platforms_asset_and_compares_versions():

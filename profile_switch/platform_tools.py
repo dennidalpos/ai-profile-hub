@@ -20,12 +20,18 @@ def windows_powershell():
     return Path(root) / "System32/WindowsPowerShell/v1.0/powershell.exe"
 
 
-def powershell(script, *, timeout=12):
+def powershell(script, *, timeout=12, values=None):
+    """Run a fixed script. Pass variable text in `values`; the script reads it as $env:NAME.
+
+    PowerShell also closes single-quoted strings on typographic quotes (U+2018-U+201B), so
+    text must never be interpolated into the script, even with doubled apostrophes.
+    """
     prefix = "$ErrorActionPreference = 'Stop'; [Console]::OutputEncoding = [Text.UTF8Encoding]::new($false); "
+    env = {**os.environ, **{name: str(value) for name, value in values.items()}} if values else None
     # A GUI launched without a console can have an invalid standard input handle.
     return subprocess.run([str(windows_powershell()), "-NoProfile", "-NonInteractive", "-Command", prefix + script],
                           check=True, stdin=subprocess.DEVNULL, capture_output=True, encoding="utf-8-sig", errors="replace",
-                          timeout=timeout, creationflags=subprocess.CREATE_NO_WINDOW).stdout
+                          timeout=timeout, creationflags=subprocess.CREATE_NO_WINDOW, env=env).stdout
 
 
 def windows_package_path(full_name):
