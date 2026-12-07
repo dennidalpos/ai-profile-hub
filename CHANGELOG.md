@@ -8,6 +8,7 @@
 - Profile folders created by an older Hub granted only SYSTEM, Administrators and Owner Rights. When an elevated process rewrote a file there, Codex failed with "Failed to read config file … os error 5". Hub now adds the user to such a folder when it opens the profile.
 
 ### Changed
+- `scripts/smoke_package.py` removes inherited gateway overrides (such as `ANTHROPIC_BASE_URL` and `OPENAI_BASE_URL`) from the package under test and lists the removed variable names in its report.
 - PySide6 and Shiboken 6.12.1 and Nuitka 4.4.1. The Qt component notices are updated and moved to `docs/licenses/qt-6.12.1/`.
 
 ## 0.1.1 - 2026-11-19

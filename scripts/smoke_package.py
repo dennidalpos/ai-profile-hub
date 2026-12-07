@@ -11,7 +11,26 @@ from tempfile import TemporaryDirectory
 from uuid import uuid4
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from profile_switch.launch import GATEWAY_OVERRIDES
 from profile_switch.store import Store
+
+# Prevent a development Python or Qt installation from satisfying missing files.
+RUNTIME_OVERRIDES = ('PYTHONHOME', 'PYTHONPATH', 'QT_PLUGIN_PATH', 'QT_QPA_PLATFORM_PLUGIN_PATH',
+                     'QML_IMPORT_PATH', 'QML2_IMPORT_PATH', 'VIRTUAL_ENV')
+
+
+def package_environment(base):
+    """The child environment and the names of the inherited variables removed from it.
+
+    Gateway overrides are removed too: Hub refuses to launch a client that inherits one, and the
+    smoke test exercises the bundled profile, never the caller's gateway or cloud account.
+    """
+    env = dict(base)
+    gateway = sorted({name for names in GATEWAY_OVERRIDES.values() for name in names})
+    removed = [name for name in (*RUNTIME_OVERRIDES, *gateway) if env.pop(name, None) is not None]
+    env['PATH'] = (str(Path(env.get('SystemRoot', 'C:/Windows')) / 'System32')
+                   if sys.platform == 'win32' else '/usr/bin:/bin')
+    return env, removed
 
 
 def main():
@@ -22,13 +41,7 @@ def main():
     binary = Path(binary).resolve()
     root = (Path('dist/package-smoke') / uuid4().hex).resolve()
     root.mkdir(parents=True)
-    env = os.environ.copy()
-    # Prevent a development Python or Qt installation from satisfying missing files.
-    for name in ('PYTHONHOME', 'PYTHONPATH', 'QT_PLUGIN_PATH', 'QT_QPA_PLATFORM_PLUGIN_PATH',
-                 'QML_IMPORT_PATH', 'QML2_IMPORT_PATH', 'VIRTUAL_ENV'):
-        env.pop(name, None)
-    env['PATH'] = (str(Path(env.get('SystemRoot', 'C:/Windows')) / 'System32')
-                   if sys.platform == 'win32' else '/usr/bin:/bin')
+    env, removed = package_environment(os.environ)
     env.update(LOCALAPPDATA=str(root / 'local'), XDG_DATA_HOME=str(root / 'xdg'),
                HOME=str(root / 'home'), AI_HUB_SMOKE_MARKER=str(root / 'client-marker.txt'))
     Path(env['HOME']).mkdir()
@@ -45,7 +58,8 @@ def main():
     store = Store(data)
     identifier = store.save('claude', 'Synthetic package smoke', 'cli', executable=str(shim), workdir=str(root))
     evidence = {'platform': sys.platform, 'binary': str(binary),
-                'runtime_environment': 'system PATH; Python and Qt overrides removed', 'checks': []}
+                'runtime_environment': 'system PATH; Python, Qt and gateway overrides removed',
+                'removed_variables': removed, 'checks': []}
     with TemporaryDirectory(prefix='ai-profile-hub-smoke-') as launch_directory:
         launch_binary = binary
         if sys.platform == 'win32':
