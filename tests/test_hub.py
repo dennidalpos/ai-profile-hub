@@ -1,3 +1,4 @@
+from contextlib import closing, contextmanager
 import os
 from pathlib import Path
 import sqlite3
@@ -8,6 +9,13 @@ from unittest.mock import patch
 
 from profile_switch import launch, platform_tools, store
 from profile_switch.catalog import CLI_NAMES, TARGETS, URLS
+
+
+@contextmanager
+def open_database(path):
+    """Commit on success and always close; sqlite3's own context manager never closes."""
+    with closing(sqlite3.connect(path)) as db, db:
+        yield db
 
 
 class HubTests(unittest.TestCase):
@@ -112,7 +120,7 @@ class HubTests(unittest.TestCase):
         old = self.root / "previous"
         old.mkdir()
         first_id, second_id = "a" * 32, "b" * 32
-        with sqlite3.connect(old / "profiles.sqlite3") as db:
+        with open_database(old / "profiles.sqlite3") as db:
             db.executescript("""
                 CREATE TABLE profiles (id TEXT PRIMARY KEY, service TEXT, name TEXT, name_key TEXT,
                     mode TEXT CHECK (mode IN ('web','desktop')), archived INTEGER DEFAULT 0);
@@ -137,7 +145,7 @@ class HubTests(unittest.TestCase):
         old = self.root / "v2"
         old.mkdir()
         identifier = "c" * 32
-        with sqlite3.connect(old / "profiles.sqlite3") as db:
+        with open_database(old / "profiles.sqlite3") as db:
             db.executescript("""
                 CREATE TABLE profiles (id TEXT PRIMARY KEY, service TEXT NOT NULL, name TEXT NOT NULL,
                     name_key TEXT NOT NULL, mode TEXT NOT NULL, executable TEXT NOT NULL DEFAULT '',
@@ -149,7 +157,7 @@ class HubTests(unittest.TestCase):
         db.close()
         migrated = store.Store(old)
         self.assertEqual(migrated.profile(identifier).workdir, str(self.root))
-        with sqlite3.connect(old / "profiles.sqlite3") as db:
+        with open_database(old / "profiles.sqlite3") as db:
             self.assertNotIn("legacy_duo", [row[1] for row in db.execute("PRAGMA table_info(profiles)")])
             self.assertEqual(db.execute("PRAGMA user_version").fetchone()[0], store.SCHEMA_VERSION)
         db.close()

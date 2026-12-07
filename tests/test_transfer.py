@@ -1,4 +1,5 @@
 import pytest
+from contextlib import closing, contextmanager
 import json
 from threading import Event
 import sqlite3
@@ -7,6 +8,13 @@ from unittest.mock import patch
 
 from profile_switch import transfer
 from profile_switch.store import Profile
+
+
+@contextmanager
+def open_database(path):
+    """Commit on success and always close; sqlite3's own context manager never closes."""
+    with closing(sqlite3.connect(path)) as db, db:
+        yield db
 
 
 def profile(service, mode):
@@ -106,12 +114,12 @@ def test_gemini_export_adds_servers_and_restores(tmp_path):
 def test_sqlite_history_is_copied_with_backup_api(tmp_path):
     home, folder = tmp_path / "home", tmp_path / "profile"
     (home / ".codex").mkdir(parents=True)
-    with sqlite3.connect(home / ".codex" / "state_5.sqlite") as db:
+    with open_database(home / ".codex" / "state_5.sqlite") as db:
         db.execute("CREATE TABLE t (v)")
         db.execute("INSERT INTO t VALUES (1)")
     db.close()
     transfer.transfer(pick(home, folder, "chatgpt", "cli", "history"), transfer.IMPORT, tmp_path / "b")
-    with sqlite3.connect(folder / "codex" / "state_5.sqlite") as copied:
+    with open_database(folder / "codex" / "state_5.sqlite") as copied:
         assert copied.execute("SELECT v FROM t").fetchone() == (1,)
     copied.close()
 
@@ -130,15 +138,15 @@ def test_empty_startup_database_is_replaced_but_a_used_one_is_kept(tmp_path):
     plan = transfer.measure(pick(home, folder, "chatgpt", "cli", "history"), transfer.IMPORT, tmp_path / "b")
     assert plan.files == 1
     transfer.transfer(pick(home, folder, "chatgpt", "cli", "history"), transfer.IMPORT, tmp_path / "b")
-    with sqlite3.connect(folder / "codex" / "state_5.sqlite") as copied:
+    with open_database(folder / "codex" / "state_5.sqlite") as copied:
         assert copied.execute("SELECT COUNT(*) FROM threads").fetchone() == (3,)
     copied.close()
-    with sqlite3.connect(folder / "codex" / "state_5.sqlite") as used:
+    with open_database(folder / "codex" / "state_5.sqlite") as used:
         used.execute("INSERT INTO threads VALUES (99)")
     used.close()
     report = transfer.transfer(pick(home, folder, "chatgpt", "cli", "history"), transfer.IMPORT, tmp_path / "b")
     assert not report.added
-    with sqlite3.connect(folder / "codex" / "state_5.sqlite") as kept:
+    with open_database(folder / "codex" / "state_5.sqlite") as kept:
         assert kept.execute("SELECT COUNT(*) FROM threads").fetchone() == (4,)
     kept.close()
 
@@ -312,10 +320,10 @@ def test_rebase_keeps_rows_when_removal_is_disabled(tmp_path):
     home = tmp_path / "codex"
     home.mkdir()
     database = home / "state_5.sqlite"
-    with sqlite3.connect(database) as db:
+    with open_database(database) as db:
         db.execute("CREATE TABLE threads (id TEXT, rollout_path TEXT)")
         db.execute("INSERT INTO threads VALUES ('a', ?)", (str(tmp_path / "sessions" / "x.jsonl"),))
     assert transfer.rebase_threads(database, home, remove=False) == (0, 0)
-    with sqlite3.connect(database) as db:
+    with open_database(database) as db:
         assert db.execute("SELECT COUNT(*) FROM threads").fetchone()[0] == 1
     assert transfer.rebase_threads(database, home) == (0, 1)
