@@ -347,11 +347,17 @@ class HubTests(unittest.TestCase):
                         "*S-1-5-32-544:(OI)(CI)F", "*S-1-3-4:(OI)(CI)F", "/Q"], check=True, capture_output=True)
         subprocess.run(["icacls", str(folder), "/remove:g", f"*{platform_tools.windows_user_sid()}", "/T", "/Q"],
                        check=True, capture_output=True)
-        user = f";;;{platform_tools.windows_user_sid()})"
-        self.assertNotIn(user, platform_tools.windows_directory_sddl(child / "config.toml"))
+        sid = platform_tools.windows_user_sid()
+        aliases = {sid} | ({"LA"} if sid.endswith("-500") else set())  # SDDL shortens RID 500 (CI runners)
+
+        def has_user(path):
+            sddl = platform_tools.windows_directory_sddl(path)
+            return any(f";;;{alias})" in sddl for alias in aliases)
+
+        self.assertFalse(has_user(child / "config.toml"))
         platform_tools.private_directory(folder)
-        self.assertIn(user, platform_tools.windows_directory_sddl(folder))
-        self.assertIn(user, platform_tools.windows_directory_sddl(child / "config.toml"))  # inherited
+        self.assertTrue(has_user(folder))
+        self.assertTrue(has_user(child / "config.toml"))  # inherited
         self.assertFalse(platform_tools.repair_windows_private_directory(folder))  # checked once
 
     def test_claude_msix_falls_back_to_activation_when_direct_start_is_denied(self):
