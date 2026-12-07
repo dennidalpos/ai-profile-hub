@@ -97,12 +97,71 @@ def create_windows_private_directory(path):
         kernel.LocalFree(descriptor)
 
 
+def windows_directory_sddl(path):
+    """The DACL of a file or folder in SDDL form."""
+    import ctypes
+    from ctypes import wintypes
+
+    advapi = ctypes.WinDLL("advapi32", use_last_error=True)
+    get_security = advapi.GetFileSecurityW
+    get_security.argtypes = (wintypes.LPCWSTR, wintypes.DWORD, ctypes.c_void_p, wintypes.DWORD,
+                             ctypes.POINTER(wintypes.DWORD))
+    get_security.restype = wintypes.BOOL
+    to_string = advapi.ConvertSecurityDescriptorToStringSecurityDescriptorW
+    to_string.argtypes = (ctypes.c_void_p, wintypes.DWORD, wintypes.DWORD, ctypes.POINTER(wintypes.LPWSTR),
+                          ctypes.c_void_p)
+    to_string.restype = wintypes.BOOL
+    local_free = ctypes.WinDLL("kernel32").LocalFree
+    local_free.argtypes = (ctypes.c_void_p,)
+    dacl = 4  # DACL_SECURITY_INFORMATION
+    needed = wintypes.DWORD()
+    get_security(str(path), dacl, None, 0, ctypes.byref(needed))
+    buffer = ctypes.create_string_buffer(needed.value or 1)
+    if not get_security(str(path), dacl, buffer, needed, ctypes.byref(needed)):
+        raise ctypes.WinError(ctypes.get_last_error())
+    text = wintypes.LPWSTR()
+    if not to_string(buffer, 1, dacl, ctypes.byref(text), None):
+        raise ctypes.WinError(ctypes.get_last_error())
+    try:
+        return text.value
+    finally:
+        local_free(text)
+
+
+_CHECKED_DIRECTORIES = set()
+
+
+def repair_windows_private_directory(path):
+    """Give the user SID access to a profile folder created by an older Hub.
+
+    Older builds granted SYSTEM, Administrators and Owner Rights only. A file that an elevated
+    process rewrites there becomes owned by Administrators, and the client then fails without
+    elevation (for example Codex: "Failed to read config file ... os error 5"). Returns True
+    when an entry was added.
+    """
+    key = str(path.absolute()).lower()
+    if key in _CHECKED_DIRECTORIES:
+        return False
+    sid = windows_user_sid()
+    aliases = {sid} | ({"LA"} if sid.endswith("-500") else set())  # SDDL shortens RID 500
+    granted = any(f";;;{alias})" in windows_directory_sddl(path) for alias in aliases)
+    if not granted:
+        # icacls applies the inheritable entry to the folder and propagates it to inherited children.
+        subprocess.run(["icacls", str(path), "/grant", f"*{sid}:(OI)(CI)F", "/Q"], check=True,
+                       stdin=subprocess.DEVNULL, capture_output=True, timeout=120,
+                       creationflags=subprocess.CREATE_NO_WINDOW)
+    _CHECKED_DIRECTORIES.add(key)
+    return not granted
+
+
 def private_directory(path):
     try:
         if os.name == "nt":
             if not path.is_dir():
                 path.parent.mkdir(parents=True, exist_ok=True)
                 create_windows_private_directory(path)
+            else:
+                repair_windows_private_directory(path)
         else:
             path.mkdir(mode=0o700, parents=True, exist_ok=True)
             # mkdir leaves an existing folder's mode alone, so tighten one created loosely.

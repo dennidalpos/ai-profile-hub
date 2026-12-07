@@ -335,6 +335,25 @@ class HubTests(unittest.TestCase):
         self.assertIn([platform_tools.windows_user_sid(), "Allow", "FullControl", "ContainerInherit, ObjectInherit"], entries)
         self.assertNotIn("S-1-3-4", [entry[0] for entry in entries])  # Owner Rights
 
+    @unittest.skipUnless(sys.platform == "win32", "Windows profile directory ACL")
+    def test_windows_private_directory_repairs_a_folder_from_an_older_hub(self):
+        import subprocess
+        folder = self.root / "sessions" / "legacy"
+        child = folder / "codex"
+        child.mkdir(parents=True)
+        (child / "config.toml").write_text("", encoding="utf-8")
+        # The ACL older builds created: SYSTEM, Administrators and Owner Rights, no user entry.
+        subprocess.run(["icacls", str(folder), "/inheritance:r", "/grant:r", "*S-1-5-18:(OI)(CI)F",
+                        "*S-1-5-32-544:(OI)(CI)F", "*S-1-3-4:(OI)(CI)F", "/Q"], check=True, capture_output=True)
+        subprocess.run(["icacls", str(folder), "/remove:g", f"*{platform_tools.windows_user_sid()}", "/T", "/Q"],
+                       check=True, capture_output=True)
+        user = f";;;{platform_tools.windows_user_sid()})"
+        self.assertNotIn(user, platform_tools.windows_directory_sddl(child / "config.toml"))
+        platform_tools.private_directory(folder)
+        self.assertIn(user, platform_tools.windows_directory_sddl(folder))
+        self.assertIn(user, platform_tools.windows_directory_sddl(child / "config.toml"))  # inherited
+        self.assertFalse(platform_tools.repair_windows_private_directory(folder))  # checked once
+
     def test_claude_msix_falls_back_to_activation_when_direct_start_is_denied(self):
         binary = self.root / "WindowsApps" / "Claude" / "app" / "Claude.exe"
         args = [str(binary), f"--user-data-dir={self.root / 'profile'}"]

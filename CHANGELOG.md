@@ -5,6 +5,7 @@
 ### Fixed
 - Desktop shortcuts on Windows: a profile name with a typographic apostrophe (`’`) could end the PowerShell string and run the rest of the name as a command. Shortcut values are now passed as environment variables.
 - Shortcut file names now replace a backslash and drop a trailing dot or space left after truncation to 80 characters.
+- Profile folders created by an older Hub granted only SYSTEM, Administrators and Owner Rights. When an elevated process rewrote a file there, Codex failed with "Failed to read config file … os error 5". Hub now adds the user to such a folder when it opens the profile.
 
 ### Changed
 - PySide6 and Shiboken 6.12.1 and Nuitka 4.4.1. The Qt component notices are updated and moved to `docs/licenses/qt-6.12.1/`.
