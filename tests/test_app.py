@@ -42,6 +42,9 @@ def test_register_and_unregister_flags(win32):
         assert app.main(["--unregister-codex-links"]) == 0
     claude.assert_called_once_with()
     codex.assert_called_once_with()
+    for flag, module in (("--unregister-claude-links", claude_links), ("--unregister-codex-links", codex_links)):
+        with patch.object(module, "unregister_handler", side_effect=PermissionError("denied")):
+            assert app.main([flag]) == 1
     for flag, module in (("--register-claude-links", claude_links), ("--register-codex-links", codex_links)):
         with patch.object(module, "register_handler") as register:
             assert app.main([flag]) == 0

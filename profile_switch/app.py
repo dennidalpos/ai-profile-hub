@@ -53,7 +53,11 @@ def main(argv=None):
     for flag, module in (("unregister_claude_links", "claude_links"), ("unregister_codex_links", "codex_links")):
         if getattr(options, flag, False):
             import importlib
-            importlib.import_module(f"profile_switch.{module}").unregister_handler()
+            try:
+                importlib.import_module(f"profile_switch.{module}").unregister_handler()
+            except OSError as error:
+                print(f"Could not remove the link handler: {error}", file=sys.stderr)
+                return 1
             return 0
     if getattr(options, "register_codex_links", False):
         from .codex_links import register_handler
