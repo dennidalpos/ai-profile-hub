@@ -135,6 +135,8 @@ def test_google_gateway_conflict_blocks_launch_without_disclosing_value(name):
 
 @pytest.mark.parametrize('service, name', [
     ('claude', 'ANTHROPIC_BASE_URL'), ('claude', 'CLAUDE_CODE_USE_BEDROCK'), ('claude', 'CLAUDE_CODE_USE_VERTEX'),
+    ('claude', 'CLAUDE_CODE_USE_FOUNDRY'), ('claude', 'CLAUDE_CODE_USE_MANTLE'),
+    ('claude', 'CLAUDE_CODE_USE_ANTHROPIC_AWS'), ('claude', 'CLAUDE_CODE_USE_ANTHROPIC_GOOGLE_CLOUD'),
     ('chatgpt', 'OPENAI_BASE_URL'), ('chatgpt', 'OPENAI_API_BASE'),
 ])
 def test_claude_and_codex_gateway_overrides_block_launch_without_disclosing_value(service, name):
@@ -144,6 +146,16 @@ def test_claude_and_codex_gateway_overrides_block_launch_without_disclosing_valu
             launch.client_environment(service)
         assert value not in str(error.value)
         assert os.environ[name] == value
+
+
+def test_claude_provider_credentials_are_removed_and_an_empty_provider_switch_is_allowed():
+    credentials = {name: 'synthetic' for name in (
+        'CLAUDE_CODE_OAUTH_REFRESH_TOKEN', 'ANTHROPIC_PROFILE', 'ANTHROPIC_FOUNDRY_API_KEY',
+        'ANTHROPIC_FOUNDRY_AUTH_TOKEN', 'AWS_BEARER_TOKEN_BEDROCK', 'ANTHROPIC_AWS_API_KEY')}
+    with patch.dict(os.environ, {**credentials, 'CLAUDE_CODE_USE_FOUNDRY': ''}):
+        env = launch.client_environment('claude')
+        assert not set(credentials).intersection(env)
+        assert os.environ['ANTHROPIC_FOUNDRY_API_KEY'] == 'synthetic'
 
 
 @pytest.mark.parametrize('system', ['win32', 'darwin', 'linux'])

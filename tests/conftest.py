@@ -11,6 +11,7 @@ for _name, _folder in (("HOME", "home"), ("USERPROFILE", "home"), ("LOCALAPPDATA
     os.environ[_name] = str(_ROOT / _folder)
 
 # A developer shell may route its own client through a gateway; launches refuse those, so tests start without them.
-for _name in ("ANTHROPIC_BASE_URL", "CLAUDE_CODE_USE_BEDROCK", "CLAUDE_CODE_USE_VERTEX", "OPENAI_BASE_URL",
-              "OPENAI_API_BASE", "GOOGLE_GEMINI_BASE_URL", "GOOGLE_VERTEX_BASE_URL", "GEMINI_CLI_CUSTOM_HEADERS"):
+from profile_switch.launch import GATEWAY_OVERRIDES  # noqa: E402  (after the folders above are redirected)
+
+for _name in {name for names in GATEWAY_OVERRIDES.values() for name in names}:
     os.environ.pop(_name, None)
