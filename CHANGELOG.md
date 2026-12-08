@@ -6,6 +6,12 @@
 - Desktop shortcuts on Windows: a profile name with a typographic apostrophe (`’`) could end the PowerShell string and run the rest of the name as a command. Shortcut values are now passed as environment variables.
 - Shortcut file names now replace a backslash and drop a trailing dot or space left after truncation to 80 characters.
 - Profile folders created by an older Hub granted only SYSTEM, Administrators and Owner Rights. When an elevated process rewrote a file there, Codex failed with "Failed to read config file … os error 5". Hub now adds the user to such a folder when it opens the profile.
+- A Codex `config.toml` saved with a byte order mark became invalid TOML when Hub added `cli_auth_credentials_store = "file"`, so Codex refused to start. The mark is now dropped.
+- Importing or exporting `config.toml` lost top-level dotted keys (`features.x = true`) and quoted keys when the key before them already existed, and could break on a key-like line inside a multi-line string. Statements are now parsed whole. A dotted key is added only when the target has no table of that name.
+- A transfer copy that failed left a `.tmp` file beside the target, also in the original client folders on export.
+- `--unregister-claude-links` and `--unregister-codex-links` now print an error and exit 1 when the registry refuses, instead of showing a traceback.
+- Windows: `icacls` and `taskkill` are started from System32 by full path, so a program with the same name in the working folder or on `PATH` is never run.
+- The theme's drop-down arrow image is cached in Hub's private data folder instead of the shared temp folder, where on Linux another account could create the file first.
 
 ### Changed
 - `scripts/smoke_package.py` removes inherited gateway overrides (such as `ANTHROPIC_BASE_URL` and `OPENAI_BASE_URL`) from the package under test and lists the removed variable names in its report.
