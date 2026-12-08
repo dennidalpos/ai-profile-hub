@@ -440,6 +440,11 @@ def open_terminal(profile_id, login=False):
 def application_command():
     # Nuitka and frozen builds re-enter the bundled executable, not a source path.
     if getattr(sys, "frozen", False) or "__compiled__" in globals():
+        # An AppImage runs from a temporary /tmp/.mount_* folder; shortcuts and link
+        # handlers must start the AppImage file itself, which the runtime names here.
+        appimage = os.environ.get("APPIMAGE", "") if sys.platform.startswith("linux") else ""
+        if appimage and os.path.isabs(appimage) and os.path.isfile(appimage):
+            return [appimage]
         return [sys.executable if getattr(sys, "frozen", False) else str(Path(sys.argv[0]).resolve())]
     return [sys.executable, str(application_entry())]
 

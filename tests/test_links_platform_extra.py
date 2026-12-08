@@ -121,6 +121,23 @@ def test_application_command_for_source_and_frozen_builds():
     assert platform_tools.application_entry().name == "main.py"
 
 
+def test_application_command_uses_the_appimage_file_on_linux(tmp_path, monkeypatch):
+    image = tmp_path / "AI_Profile_Hub-x86_64.AppImage"
+    image.write_bytes(b"")
+    monkeypatch.setattr(platform_tools.sys, "frozen", True, raising=False)
+    monkeypatch.setenv("APPIMAGE", str(image))
+    monkeypatch.setattr(platform_tools.sys, "platform", "linux")
+    assert platform_tools.application_command() == [str(image)]
+    # A missing or relative value falls back to the running executable.
+    for value in (str(tmp_path / "gone.AppImage"), "relative.AppImage", ""):
+        monkeypatch.setenv("APPIMAGE", value)
+        assert platform_tools.application_command() == [platform_tools.sys.executable]
+    # Other platforms ignore the variable.
+    monkeypatch.setenv("APPIMAGE", str(image))
+    monkeypatch.setattr(platform_tools.sys, "platform", "win32")
+    assert platform_tools.application_command() == [platform_tools.sys.executable]
+
+
 def test_terminate_processes_skips_itself_and_reports_survivors():
     with (patch.object(platform_tools.sys, "platform", "linux"), patch.object(platform_tools.os, "kill") as kill,
           patch.object(platform_tools, "desktop_processes", return_value=[]),
