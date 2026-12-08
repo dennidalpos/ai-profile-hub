@@ -6,6 +6,7 @@ copied, and every pre-existing file that gets modified is backed up first so it 
 
 from dataclasses import dataclass, field
 from datetime import datetime
+import fnmatch
 import json
 import os
 from pathlib import Path
@@ -254,11 +255,44 @@ class Restored(int):
     skipped = ()
 
 
-def restore(directory):
+def _path_key(path):
+    return os.path.normcase(os.path.abspath(path))
+
+
+@dataclass(frozen=True)
+class RestoreScope:
+    """The files a transfer or a session repair of one profile can write, and so the only ones restore may touch."""
+    roots: tuple            # files or folders; a path equal to one or inside one is allowed
+    database_folders: tuple = ()  # folders whose Codex database files (CODEX_DATABASES names) are allowed
+
+    def allows(self, path):
+        key = _path_key(path)
+        if any(key == root or key.startswith(root.rstrip(os.sep) + os.sep) for root in map(_path_key, self.roots)):
+            return True
+        name = Path(path).name
+        return (any(_path_key(Path(path).parent) == _path_key(folder) for folder in self.database_folders)
+                and any(fnmatch.fnmatch(name, pattern) for pattern in CODEX_DATABASES))
+
+
+def restore_scope(profile, folder, home=None):
+    """Scope of a profile: its own folder, every original file or folder of its categories and the Codex databases."""
+    explicit = home is not None
+    roots = {Path(folder)}
+    for category in categories(profile, folder, home):
+        for item in category.items:
+            roots.update((item.native, item.profile))
+    databases = ()
+    if profile.service == "chatgpt":
+        databases = (native_roots(system_paths(home)[0], explicit)["codex"],)
+    return RestoreScope(tuple(sorted(roots, key=str)), databases)
+
+
+def restore(directory, scope):
     """Undo a transfer: put back modified files and remove the ones it created.
 
     A file that was changed after the transfer finished is kept and reported in `skipped`,
-    so later edits are never discarded. Every entry is validated before anything is touched.
+    so later edits are never discarded. Every entry is validated before anything is touched,
+    and a manifest that names a file outside `scope` (a RestoreScope) is refused as a whole.
     """
     directory = Path(directory)
     entries = json.loads((directory / "manifest.json").read_text(encoding="utf-8"))
@@ -270,6 +304,9 @@ def restore(directory):
                                                          and Path(entry["backup"]).name == entry["backup"]
                                                          and (directory / entry["backup"]).is_file()))):
             raise ValueError("The backup manifest is damaged or a backup file is missing.")
+        if not Path(entry["path"]).is_absolute() or not scope.allows(entry["path"]):
+            raise ValueError("The backup names a file outside this profile and its client's settings, "
+                             "so nothing was restored.")
     restored, skipped = 0, []
     # Judge every file before touching any, because one path can appear in several entries.
     changed = {entry["path"] for entry in entries

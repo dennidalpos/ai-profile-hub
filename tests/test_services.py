@@ -306,3 +306,26 @@ def test_running_profiles_survives_a_failed_process_listing(tmp_path):
     profile = Profile('a' * 32, 'claude', 'Desktop', 'desktop')
     with patch.object(services, 'process_arguments', side_effect=OSError('denied')):
         assert service.running_profiles([profile]) == set()
+
+
+def test_restore_transfer_accepts_only_hub_backups_within_the_profile(tmp_path):
+    from profile_switch import transfer
+    store = Store(tmp_path / 'hub')
+    service = ProfileService(store)
+    profile = Profile('a' * 32, 'chatgpt', 'Work', 'cli')
+    created = store.directory(profile) / 'codex' / 'AGENTS.md'
+
+    def backup_of(root):
+        backup = transfer.Backup(root)
+        backup.before_write(created)
+        created.parent.mkdir(parents=True, exist_ok=True)
+        created.write_text('copied', encoding='utf-8')
+        return backup.save()
+
+    elsewhere = backup_of(tmp_path / 'elsewhere')
+    with pytest.raises(ValueError, match='own backups folder'):
+        service.restore_transfer(profile, elsewhere)
+    assert created.exists()
+    created.unlink()
+    assert service.restore_transfer(profile, backup_of(store.root / 'diagnostics' / 'backups')) == 1
+    assert not created.exists()

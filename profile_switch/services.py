@@ -1,6 +1,8 @@
 """UI-independent application operations and short-lived client discovery."""
 
 from dataclasses import dataclass
+import os
+from pathlib import Path
 import re
 import sys
 from threading import Lock
@@ -10,7 +12,7 @@ from .app import ERRORS
 from .catalog import TARGETS
 from .launch import ClientRunningError, browser_path, close_desktop_client, ensure_only_desktop_profile, find_binary, open_profile, resolve_workdir
 from .platform_tools import ProfileDirectoryAccessError, process_arguments, profile_process_tree, quit_processes, uses_profile_directory
-from .transfer import categories, measure, repair_codex_home, restore, transfer
+from .transfer import categories, measure, repair_codex_home, restore, restore_scope, transfer
 
 
 @dataclass(frozen=True)
@@ -148,5 +150,11 @@ class ProfileService:
         with self.store.lock(profile):
             return repair_codex_home(self.store.directory(profile) / "codex", self.store.root / "diagnostics" / "backups")
 
-    def restore_transfer(self, backup):
-        return restore(backup)
+    def restore_transfer(self, profile, backup):
+        """Undo a transfer or a session repair of this profile from one of Hub's own backups."""
+        backup = Path(backup)
+        root = self.store.root / "diagnostics" / "backups"
+        if os.path.normcase(os.path.abspath(backup.parent)) != os.path.normcase(os.path.abspath(root)):
+            raise ValueError("Choose a backup that Hub made in its own backups folder.")
+        with self.store.lock(profile):
+            return restore(backup, restore_scope(profile, self.store.directory(profile)))

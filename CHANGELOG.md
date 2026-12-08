@@ -12,6 +12,7 @@
 - `--unregister-claude-links` and `--unregister-codex-links` now print an error and exit 1 when the registry refuses, instead of showing a traceback.
 - Windows: `icacls` and `taskkill` are started from System32 by full path, so a program with the same name in the working folder or on `PATH` is never run.
 - The theme's drop-down arrow image is cached in Hub's private data folder instead of the shared temp folder, where on Linux another account could create the file first.
+- Restoring a transfer backup refuses the whole backup when its manifest names a file outside the profile's folder and the client settings a transfer can write. `ProfileService.restore_transfer` now takes the profile and accepts only backups in Hub's own backups folder.
 
 ### Changed
 - `scripts/smoke_package.py` removes inherited gateway overrides (such as `ANTHROPIC_BASE_URL` and `OPENAI_BASE_URL`) from the package under test and lists the removed variable names in its report.

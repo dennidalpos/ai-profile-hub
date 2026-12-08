@@ -30,6 +30,10 @@ def pick(home, folder, service, mode, key):
     return [c for c in transfer.categories(profile(service, mode), folder, home) if c.key == key]
 
 
+def scope(home, folder, service, mode):
+    return transfer.restore_scope(profile(service, mode), folder, home)
+
+
 def test_claude_mcp_import_is_additive_and_skips_identity(tmp_path):
     home, folder = tmp_path / "home", tmp_path / "profile"
     write(home / ".claude.json", json.dumps({
@@ -82,7 +86,7 @@ def test_export_merges_into_original_and_backup_can_restore(tmp_path):
     report = transfer.transfer(pick(home, folder, "claude", "cli", "mcp"), transfer.EXPORT, tmp_path / "b")
     merged = json.loads((home / ".claude.json").read_text(encoding="utf-8"))
     assert set(merged["mcpServers"]) == {"old", "new"} and merged["oauthAccount"] == {"a": 1}
-    transfer.restore(report.backup)
+    transfer.restore(report.backup, scope(home, folder, "claude", "cli"))
     assert (home / ".claude.json").read_text(encoding="utf-8") == before
 
 
@@ -94,7 +98,7 @@ def test_codex_export_adds_servers_keeps_original_credentials_and_restores(tmp_p
     report = transfer.transfer(pick(home, folder, "chatgpt", "cli", "mcp"), transfer.EXPORT, tmp_path / "b")
     merged = tomllib.loads((home / ".codex" / "config.toml").read_text(encoding="utf-8"))
     assert set(merged["mcp_servers"]) == {"old", "new"} and merged["api_token"] == "keep" and merged["model"] == "m"
-    transfer.restore(report.backup)
+    transfer.restore(report.backup, scope(home, folder, "chatgpt", "cli"))
     assert (home / ".codex" / "config.toml").read_text(encoding="utf-8") == before
 
 
@@ -107,7 +111,7 @@ def test_gemini_export_adds_servers_and_restores(tmp_path):
     before = original.read_text(encoding="utf-8")
     report = transfer.transfer(pick(home, folder, "gemini", "cli", "mcp"), transfer.EXPORT, tmp_path / "b")
     assert set(json.loads(original.read_text(encoding="utf-8"))["mcpServers"]) == {"old", "new"}
-    transfer.restore(report.backup)
+    transfer.restore(report.backup, scope(home, folder, "gemini", "cli"))
     assert original.read_text(encoding="utf-8") == before
 
 
@@ -215,7 +219,7 @@ def test_transfer_stops_between_files_when_cancelled(tmp_path):
     report = transfer.transfer(pick(home, folder, "claude", "cli", "history"), transfer.IMPORT, tmp_path / "b",
                                progress=lambda files, size: stop.set(), cancel=stop)
     assert report.cancelled and report.files == 1 and "Cancelled" in report.summary()
-    transfer.restore(report.backup)
+    transfer.restore(report.backup, scope(home, folder, "claude", "cli"))
     assert not (folder / "claude-code" / "history.jsonl").exists()
 
 
@@ -331,7 +335,7 @@ def test_restore_keeps_files_changed_after_the_transfer(tmp_path):
     write(folder / "claude-code" / ".claude.json", json.dumps({"mcpServers": {"new": {"command": "n"}}}))
     report = transfer.transfer(pick(home, folder, "claude", "cli", "mcp"), transfer.EXPORT, tmp_path / "b")
     (home / ".claude.json").write_text('{"edited": true}', encoding="utf-8")
-    result = transfer.restore(report.backup)
+    result = transfer.restore(report.backup, scope(home, folder, "claude", "cli"))
     assert result == 0 and result.skipped == (str(home / ".claude.json"),)
     assert (home / ".claude.json").read_text(encoding="utf-8") == '{"edited": true}'
 
@@ -344,8 +348,35 @@ def test_restore_rejects_a_damaged_manifest_without_touching_files(tmp_path):
     (backup / "manifest.json").write_text(json.dumps([{"path": str(target), "backup": None},
                                                       {"path": str(target), "backup": "../missing"}]), encoding="utf-8")
     with pytest.raises(ValueError):
-        transfer.restore(backup)
+        transfer.restore(backup, transfer.RestoreScope((tmp_path,)))
     assert target.exists()
+
+
+def test_restore_refuses_a_manifest_that_names_a_file_outside_the_profile(tmp_path):
+    home, folder = tmp_path / "home", tmp_path / "profile"
+    write(home / ".claude.json", json.dumps({"mcpServers": {"old": {"command": "o"}}}))
+    write(folder / "claude-code" / ".claude.json", json.dumps({"mcpServers": {"new": {"command": "n"}}}))
+    report = transfer.transfer(pick(home, folder, "claude", "cli", "mcp"), transfer.EXPORT, tmp_path / "b")
+    merged = (home / ".claude.json").read_text(encoding="utf-8")
+    planted = tmp_path / "elsewhere" / "important.txt"
+    write(planted, "keep")
+    manifest = report.backup / "manifest.json"
+    entries = json.loads(manifest.read_text(encoding="utf-8"))
+    for path in (planted, home / ".claude" / ".." / ".." / "elsewhere" / "important.txt", "relative.txt"):
+        manifest.write_text(json.dumps(entries + [{"path": str(path), "backup": None}]), encoding="utf-8")
+        with pytest.raises(ValueError, match="outside"):
+            transfer.restore(report.backup, scope(home, folder, "claude", "cli"))
+    assert planted.read_text(encoding="utf-8") == "keep"
+    assert (home / ".claude.json").read_text(encoding="utf-8") == merged  # nothing restored either
+
+
+def test_restore_scope_covers_profile_files_and_codex_databases_only(tmp_path):
+    home, folder = tmp_path / "home", tmp_path / "profile"
+    allowed = scope(home, folder, "chatgpt", "cli")
+    assert allowed.allows(home / ".codex" / "config.toml") and allowed.allows(home / ".codex" / "sessions" / "a.jsonl")
+    assert allowed.allows(home / ".codex" / "state_9.sqlite") and allowed.allows(folder / "codex" / "state_9.sqlite")
+    assert not allowed.allows(home / ".codex" / "auth.json.sqlite.bak") and not allowed.allows(home / ".codex" / "auth.json")
+    assert not allowed.allows(home / ".codexother" / "config.toml") and not allowed.allows(home / ".bashrc")
 
 
 def test_rebase_keeps_rows_when_removal_is_disabled(tmp_path):
