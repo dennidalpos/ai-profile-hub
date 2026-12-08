@@ -504,8 +504,11 @@ def copy_file(source, target, backup, report):
     else:
         target.parent.mkdir(parents=True, exist_ok=True)
         temporary = target.with_name(f"{target.name}.{os.getpid()}.tmp")
-        shutil.copy2(source, temporary)
-        os.replace(temporary, target)
+        try:
+            shutil.copy2(source, temporary)
+            os.replace(temporary, target)
+        finally:
+            temporary.unlink(missing_ok=True)  # only left over when the copy failed
     report.added.append(str(target))
     report.advance(target.stat().st_size)
 

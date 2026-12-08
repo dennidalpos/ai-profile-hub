@@ -311,6 +311,20 @@ def test_toml_merge_leaves_a_table_the_target_already_defines():
     assert (merged, changed) == (target, False)
 
 
+def test_a_failed_file_copy_leaves_no_temporary_file(tmp_path):
+    source, target = tmp_path / "a" / "notes.md", tmp_path / "b" / "notes.md"
+    write(source, "text")
+    report = transfer.Report()
+
+    def partial_copy(_, destination):
+        destination.write_text("par", encoding="utf-8")
+        raise OSError("disk full")
+
+    with patch.object(transfer.shutil, "copy2", side_effect=partial_copy), pytest.raises(OSError, match="disk full"):
+        transfer.copy_file(source, target, transfer.Backup(tmp_path / "backup"), report)
+    assert list(target.parent.iterdir()) == [] and not report.added
+
+
 def test_restore_keeps_files_changed_after_the_transfer(tmp_path):
     home, folder = tmp_path / "home", tmp_path / "profile"
     write(home / ".claude.json", json.dumps({"mcpServers": {"old": {"command": "o"}}}))
