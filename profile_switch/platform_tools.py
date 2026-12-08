@@ -15,9 +15,14 @@ import sys
 import time
 
 
-def windows_powershell():
+def windows_system_program(name):
+    """A program of the Windows System32 folder by its full path, never looked up in the working folder or PATH."""
     root = os.environ.get("WINDIR") or os.environ.get("SystemRoot") or r"C:\Windows"
-    return Path(root) / "System32/WindowsPowerShell/v1.0/powershell.exe"
+    return Path(root) / "System32" / name
+
+
+def windows_powershell():
+    return windows_system_program("WindowsPowerShell/v1.0/powershell.exe")
 
 
 def powershell(script, *, timeout=12, values=None):
@@ -147,7 +152,7 @@ def repair_windows_private_directory(path):
     granted = any(f";;;{alias})" in windows_directory_sddl(path) for alias in aliases)
     if not granted:
         # icacls applies the inheritable entry to the folder and propagates it to inherited children.
-        subprocess.run(["icacls", str(path), "/grant", f"*{sid}:(OI)(CI)F", "/Q"], check=True,
+        subprocess.run([str(windows_system_program("icacls.exe")), str(path), "/grant", f"*{sid}:(OI)(CI)F", "/Q"], check=True,
                        stdin=subprocess.DEVNULL, capture_output=True, timeout=120,
                        creationflags=subprocess.CREATE_NO_WINDOW)
     _CHECKED_DIRECTORIES.add(key)
@@ -207,7 +212,7 @@ def terminate_processes(pids, wait=6):
     pids = [pid for pid in pids if pid != os.getpid()]
     for pid in pids:
         if sys.platform == "win32":
-            subprocess.run(["taskkill", "/PID", str(pid), "/T", "/F"], stdin=subprocess.DEVNULL, capture_output=True,
+            subprocess.run([str(windows_system_program("taskkill.exe")), "/PID", str(pid), "/T", "/F"], stdin=subprocess.DEVNULL, capture_output=True,
                            timeout=15, creationflags=subprocess.CREATE_NO_WINDOW)
         else:
             try:

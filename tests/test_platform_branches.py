@@ -42,7 +42,20 @@ def test_terminate_processes_uses_taskkill_on_windows_and_skips_self(win32):
           patch.object(platform_tools, "desktop_processes", side_effect=lambda: next(states)),
           patch.object(platform_tools.time, "sleep")):
         assert platform_tools.terminate_processes([5, os.getpid()], wait=5) == []
-    assert calls == [["taskkill", "/PID", "5", "/T", "/F"]]
+    assert calls == [[str(platform_tools.windows_system_program("taskkill.exe")), "/PID", "5", "/T", "/F"]]
+
+
+def test_windows_system_programs_are_started_by_full_path(monkeypatch, tmp_path):
+    monkeypatch.setenv("WINDIR", str(tmp_path))
+    assert platform_tools.windows_system_program("taskkill.exe") == tmp_path / "System32" / "taskkill.exe"
+    assert platform_tools.windows_powershell() == tmp_path / "System32/WindowsPowerShell/v1.0/powershell.exe"
+    calls = []
+    with (patch.object(platform_tools, "windows_user_sid", return_value="S-1-5-21-1-2-3-1001"),
+          patch.object(platform_tools, "windows_directory_sddl", return_value="D:P(A;OICI;FA;;;SY)"),
+          patch.object(platform_tools.subprocess, "CREATE_NO_WINDOW", 0, create=True),
+          patch.object(platform_tools.subprocess, "run", side_effect=lambda cmd, **kw: calls.append(cmd))):
+        assert platform_tools.repair_windows_private_directory(tmp_path / "profile")
+    assert calls[0][0] == str(tmp_path / "System32" / "icacls.exe")
 
 
 @pytest.mark.skipif(os.name == "nt", reason="POSIX signals")
