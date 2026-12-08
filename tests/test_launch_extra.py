@@ -2,6 +2,7 @@ from contextlib import closing
 from pathlib import Path
 import sqlite3
 import subprocess
+import tomllib
 from types import SimpleNamespace
 from unittest.mock import patch
 
@@ -133,6 +134,15 @@ def test_codex_home_creates_repairs_and_refuses_conflicting_config(tmp_path):
     (home / "config.toml").write_text("= broken", encoding="utf-8")
     with pytest.raises(ValueError, match="not valid TOML"):
         launch.codex_home(tmp_path / "p")
+
+
+def test_codex_home_keeps_a_config_saved_with_a_byte_order_mark_valid(tmp_path):
+    home = Path(launch.codex_home(tmp_path / "p"))
+    (home / "config.toml").write_text('model = "m"\n', encoding="utf-8-sig")  # as Windows editors may save it
+    launch.codex_home(tmp_path / "p")
+    text = (home / "config.toml").read_text(encoding="utf-8")
+    assert "﻿" not in text
+    assert tomllib.loads(text) == {"cli_auth_credentials_store": "file", "model": "m"}
 
 
 # ---------------------------------------------------------------- desktop conflicts

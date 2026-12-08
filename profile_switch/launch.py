@@ -267,14 +267,15 @@ def codex_home(folder):
     try:
         descriptor = os.open(config, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
     except FileExistsError:
+        text = config.read_text(encoding="utf-8-sig")
         try:
-            saved = tomllib.loads(config.read_text(encoding="utf-8-sig"))
+            saved = tomllib.loads(text)
         except tomllib.TOMLDecodeError as error:
             raise ValueError(f"{config} is not valid TOML ({error}). Fix or remove it, then try again.") from error
         if "cli_auth_credentials_store" not in saved:
             # An imported config.toml has no value yet; top-level keys must precede every table.
-            config.write_text('cli_auth_credentials_store = "file"\n' + config.read_text(encoding="utf-8"),
-                              encoding="utf-8")
+            # The text is read without its byte order mark, which would be invalid TOML after the new line.
+            config.write_text('cli_auth_credentials_store = "file"\n' + text, encoding="utf-8")
         elif saved["cli_auth_credentials_store"] != "file":
             raise ValueError(f'Set cli_auth_credentials_store = "file" in {config} for this profile.') from None
     else:
