@@ -19,9 +19,12 @@
 - Windows: `icacls` and `taskkill` are started from System32 by full path, so a program with the same name in the working folder or on `PATH` is never run.
 - The theme's drop-down arrow image is cached in Hub's private data folder instead of the shared temp folder, where on Linux another account could create the file first.
 - Restoring a transfer backup refuses the whole backup when its manifest names a file outside the profile's folder and the client settings a transfer can write. `ProfileService.restore_transfer` now takes the profile and accepts only backups in Hub's own backups folder.
+- Linux AppImage: desktop shortcuts and link handlers created from a running AppImage pointed at its temporary `/tmp/.mount_*` folder and stopped working once it exited. They now start the AppImage file named by `APPIMAGE`.
+- Windows: when a sign-in could not be routed because another Hub held the link relay, the Claude or Codex link handler Hub had just registered stayed in place. Hub now removes a handler it created for that sign-in; one that was already registered is kept.
 
 ### Changed
 - `scripts/smoke_package.py` removes inherited gateway overrides (such as `ANTHROPIC_BASE_URL` and `OPENAI_BASE_URL`) from the package under test and lists the removed variable names in its report.
+- The release-candidate workflow no longer installs an unpinned Inno Setup from Chocolatey. A Windows runner without Inno Setup 6 fails the build.
 - PySide6 and Shiboken 6.12.1 and Nuitka 4.4.1. The Qt component notices are updated and moved to `docs/licenses/qt-6.12.1/`.
 
 ## 0.1.1 - 2026-11-19

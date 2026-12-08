@@ -192,7 +192,7 @@ class ClaudeSignInRelay:
         return is_google_return(parse_claude_link(link))
 
     def arm(self, profile_id, cleanup=None):
-        self.cleanup = self.cleanup or cleanup
+        # A failed arm leaves the cleanup to the caller, which removes what it just created.
         if not self.server.isListening():
             try:
                 self.lock.enter_context(profile_lock(self.lock_path))
@@ -201,6 +201,7 @@ class ClaudeSignInRelay:
             if not self.server.listen(self.name):
                 self.lock.close()
                 return False
+        self.cleanup = self.cleanup or cleanup
         self.pending = (profile_id, monotonic() + SIGN_IN_SECONDS)
         self.timer.start(SIGN_IN_SECONDS * 1000)
         log_event("sign-in-armed")

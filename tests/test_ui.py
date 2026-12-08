@@ -626,6 +626,45 @@ def test_selected_handler_skips_the_default_apps_hint(window, windows_sign_in, m
     assert "Default apps" not in window.result_text.text()
 
 
+class LockedRelay(FakeRelay):
+    """Another Hub holds the relay lock."""
+
+    def arm(self, profile_id, cleanup=None):
+        return False
+
+
+class BrokenRelay(FakeRelay):
+    def arm(self, profile_id, cleanup=None):
+        raise OSError("socket")
+
+
+@pytest.mark.parametrize("relay", [LockedRelay, BrokenRelay])
+def test_a_handler_created_for_an_unarmed_sign_in_is_removed(window, windows_sign_in, monkeypatch, relay):
+    removed = []
+    monkeypatch.setattr(ui, "ClaudeSignInRelay", relay)
+    monkeypatch.setattr(codex_links, "CodexSignInRelay", relay)
+    monkeypatch.setattr(ui.claude_links, "unregister_handler", lambda: removed.append("claude"))
+    monkeypatch.setattr(codex_links, "unregister_handler", lambda: removed.append("codex"))
+    claude = saved(window, "claude", "Desktop account", "desktop")
+    window.launch_finished([sign_in_result(claude)], claude_sign_in=True)
+    codex = saved(window, "chatgpt", "Codex account", "desktop")
+    window.launch_finished([sign_in_result(codex)], login=True)
+    assert windows_sign_in.created == ["claude", "codex"]
+    assert removed == ["claude", "codex"]
+    assert windows_sign_in.default_apps == []
+    assert "Default apps" not in window.result_text.text()
+
+
+def test_an_existing_handler_is_kept_when_arming_fails(window, windows_sign_in, monkeypatch):
+    removed = []
+    monkeypatch.setattr(ui, "ClaudeSignInRelay", LockedRelay)
+    monkeypatch.setattr(ui.claude_links, "ensure_handler", lambda: False)
+    monkeypatch.setattr(ui.claude_links, "unregister_handler", lambda: removed.append("claude"))
+    profile = saved(window, "claude", "Desktop account", "desktop")
+    window.launch_finished([sign_in_result(profile)], claude_sign_in=True)
+    assert removed == []
+
+
 def test_other_launches_arm_no_relay(window, windows_sign_in):
     cli = saved(window, "claude", "Terminal account", "cli")
     window.launch_finished([sign_in_result(cli)], login=True)

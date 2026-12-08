@@ -31,6 +31,14 @@ from .ui_transfer import TransferDialog, TransferProgressDialog
 from .ui_widgets import DetailRow, ProfileFilter, announce, button, label, section, set_badge, status_badge
 
 
+def drop_handler(unregister):
+    """Remove a link handler created for a sign-in that could not be armed (another Hub holds the relay)."""
+    try:
+        unregister()
+    except ERRORS:
+        pass
+
+
 class Launcher(QMainWindow):
     def __init__(self, store, service=None, startup_delay_ms=0):
         super().__init__()
@@ -726,6 +734,7 @@ class Launcher(QMainWindow):
         if any(result.succeeded for result in results):
             QTimer.singleShot(3000, self, self.refresh_running)
         if claude_sign_in and results[0].succeeded:
+            created = armed = False
             try:
                 created = claude_links.ensure_handler()
                 if self.claude_relay is None:
@@ -736,7 +745,9 @@ class Launcher(QMainWindow):
                 if armed and not handler_selected():
                     claude_links.open_default_apps()
             except ERRORS:
-                armed = False
+                pass
+            if created and not armed:
+                drop_handler(claude_links.unregister_handler)
             if armed:
                 message = ("Sign-in requested. Choose Continue with Google in Claude Desktop. "
                            "Keep Hub open until Chrome returns to Claude. The link is routed for five minutes.")
@@ -745,9 +756,9 @@ class Launcher(QMainWindow):
                                 "Hub removes the entry when the sign-in ends.")
                 results = [replace(results[0], message=message)]
         if login and sys.platform == "win32" and len(results) == 1 and results[0].succeeded:
+            created = armed = False
             try:
                 profile = self.store.profile(results[0].profile_id)
-                armed = False
                 if (profile.service, profile.mode) == ("chatgpt", "desktop"):
                     created = codex_links.ensure_handler()
                     if self.codex_relay is None:
@@ -758,7 +769,9 @@ class Launcher(QMainWindow):
                     if armed and not codex_links.handler_selected():
                         codex_links.open_default_apps()
             except ERRORS:
-                armed = False
+                pass
+            if created and not armed:
+                drop_handler(codex_links.unregister_handler)
             if armed:
                 message = ("Sign-in requested. Finish it in the browser, then confirm the link prompt. "
                            "Keep Hub open until the Codex window of this profile comes forward. "
