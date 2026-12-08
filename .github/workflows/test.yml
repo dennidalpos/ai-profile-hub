@@ -71,12 +71,12 @@ jobs:
       - if: runner.os != 'Windows' && matrix.python == '3.13'
         run: |
           ./run.sh --help
-          ./setup.sh
+          ./setup.sh --no-installer
       - if: runner.os == 'Windows' && matrix.python == '3.13'
         shell: cmd
         run: |
           call run.cmd --help || exit /b 1
-          call setup.cmd
+          call setup.cmd --no-installer
       - if: matrix.python == '3.13'
         run: python scripts/smoke_package.py
         env:

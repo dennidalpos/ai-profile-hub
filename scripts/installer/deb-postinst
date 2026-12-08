@@ -1,0 +1,26 @@
+#!/bin/sh
+# Adds a desktop link for the user who ran the install through sudo or pkexec. Root logins and
+# unattended installs get the menu entry only. The link is written as that user, never as root.
+set -e
+if [ "$1" = configure ]; then
+  user="${SUDO_USER:-}"
+  if [ -z "$user" ] && [ -n "${PKEXEC_UID:-}" ]; then
+    user=$(getent passwd "$PKEXEC_UID" | cut -d: -f1)
+  fi
+  if [ -n "$user" ] && [ "$user" != root ] && command -v runuser >/dev/null 2>&1; then
+    home=$(getent passwd "$user" | cut -d: -f6)
+    desktop=$(runuser -u "$user" -- xdg-user-dir DESKTOP 2>/dev/null || true)
+    if [ -z "$desktop" ] || [ "$desktop" = "$home" ]; then
+      desktop="$home/Desktop"
+    fi
+    link="$desktop/ai-profile-hub.desktop"
+    if [ -n "$home" ] && [ -d "$desktop" ] && [ ! -e "$link" ] && [ ! -L "$link" ]; then
+      runuser -u "$user" -- install -m 0755 /usr/share/applications/ai-profile-hub.desktop "$link" || true
+      runuser -u "$user" -- gio set "$link" metadata::trusted true >/dev/null 2>&1 || true
+    fi
+  fi
+  if command -v update-desktop-database >/dev/null 2>&1; then
+    update-desktop-database -q /usr/share/applications || true
+  fi
+fi
+exit 0

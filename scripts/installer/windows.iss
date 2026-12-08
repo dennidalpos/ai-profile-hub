@@ -1,0 +1,54 @@
+; Per-user Windows installer for AI Profile Hub, compiled by scripts/package_installers.py with ISCC.
+; It installs to %LOCALAPPDATA%\Programs without administrator rights, adds Start menu and desktop
+; shortcuts, and registers an uninstaller. Profile data (%LOCALAPPDATA%\AIProfileHub) is never touched.
+
+#ifndef AppVersion
+  #error Pass /DAppVersion, /DSourceExe, /DIconFile, /DLicenseFile, /DNoticesFile, /DOutputDir and /DOutputBaseName.
+#endif
+
+[Setup]
+AppId={{6F1D2C1E-6B1A-4F0E-9C7B-3A2E8D4B5C61}
+AppName=AI Profile Hub
+AppVersion={#AppVersion}
+AppVerName=AI Profile Hub {#AppVersion}
+AppPublisher=AI Profile Hub
+AppPublisherURL=https://github.com/dennidalpos/ai-profile-hub
+AppSupportURL=https://github.com/dennidalpos/ai-profile-hub/issues
+DefaultDirName={autopf}\AI Profile Hub
+DefaultGroupName=AI Profile Hub
+DisableProgramGroupPage=yes
+PrivilegesRequired=lowest
+ArchitecturesAllowed=x64compatible
+ArchitecturesInstallIn64BitMode=x64compatible
+MinVersion=10.0.17763
+OutputDir={#OutputDir}
+OutputBaseFilename={#OutputBaseName}
+SetupIconFile={#IconFile}
+UninstallDisplayIcon={app}\ai-profile-hub.exe
+UninstallDisplayName=AI Profile Hub
+LicenseFile={#LicenseFile}
+Compression=lzma2/max
+SolidCompression=yes
+WizardStyle=modern
+CloseApplications=yes
+RestartApplications=no
+
+[Languages]
+Name: "english"; MessagesFile: "compiler:Default.isl"
+Name: "italian"; MessagesFile: "compiler:Languages\Italian.isl"
+
+[Tasks]
+; Checked by default: the desktop shortcut is part of the standard installation.
+Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"
+
+[Files]
+Source: "{#SourceExe}"; DestDir: "{app}"; DestName: "ai-profile-hub.exe"; Flags: ignoreversion
+Source: "{#LicenseFile}"; DestDir: "{app}"; DestName: "LICENSE.txt"; Flags: ignoreversion
+Source: "{#NoticesFile}"; DestDir: "{app}"; DestName: "THIRD_PARTY_NOTICES.md"; Flags: ignoreversion
+
+[Icons]
+Name: "{autoprograms}\AI Profile Hub"; Filename: "{app}\ai-profile-hub.exe"; WorkingDir: "{app}"
+Name: "{autodesktop}\AI Profile Hub"; Filename: "{app}\ai-profile-hub.exe"; WorkingDir: "{app}"; Tasks: desktopicon
+
+[Run]
+Filename: "{app}\ai-profile-hub.exe"; Description: "{cm:LaunchProgram,AI Profile Hub}"; Flags: nowait postinstall skipifsilent

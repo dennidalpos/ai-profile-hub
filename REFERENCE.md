@@ -206,6 +206,28 @@ On macOS and Linux:
 
 Ready-to-copy packages go in `setups/`. On Windows, `setup.cmd` replaces `setups/ai-profile-hub/ai-profile-hub.exe`. Close any running copy at that path before replacing it. If Windows blocks replacement, the compiled EXE is still available under `deployment/native/package/`. The Windows EXE contains the Python and Qt runtimes and can be copied by itself. On macOS and Linux, the build replaces `setups/ai-profile-hub/`. Copy the complete app bundle or package folder on those platforms. The browser and provider clients are separate installations. Verification evidence goes in `dist/`.
 
+### Installers
+
+After the package, the setup scripts build the installers for the same system in `setups/installers/`. Each one adds a desktop shortcut, and none touches profile data, which lives outside the installation.
+
+| System | File | Installs to | Shortcuts and removal |
+| --- | --- | --- | --- |
+| Windows x64 | `ai-profile-hub-VERSION-windows-x64-setup.exe` (Inno Setup) | `%LOCALAPPDATA%\Programs\AI Profile Hub`, for the current user without administrator rights | Desktop (an option checked by default) and Start menu. Remove it under **Settings → Apps**. |
+| macOS | `ai-profile-hub-VERSION-macos-ARCH.pkg` | `/Applications` | A link on the desktop of the signed-in user. Remove it by moving the app and the link to the Trash. |
+| Linux | `ai-profile-hub-VERSION-linux-ARCH.tar.gz` | `~/.local/lib/ai-profile-hub`, per user | Run `./install.sh`: menu entry, `~/.local/bin/ai-profile-hub` and desktop link. Remove it with `~/.local/lib/ai-profile-hub/install.sh --uninstall`. |
+| Linux (Debian, Ubuntu) | `ai-profile-hub_VERSION_ARCH.deb` | `/opt/ai-profile-hub`, with `/usr/bin/ai-profile-hub` | `sudo apt install ./FILE.deb` adds the menu entry and a desktop link for the user who ran `sudo`. `sudo apt remove ai-profile-hub` removes both. |
+| Linux | `ai-profile-hub-VERSION-linux-ARCH.AppImage` | Runs in place; `--install` copies it to `~/.local/lib/ai-profile-hub` | `--install` adds the menu entry and desktop link; `~/.local/lib/ai-profile-hub/install.sh --uninstall` removes them. |
+
+A desktop file with the same name that the installer did not write is kept. On GNOME the Linux installers mark the desktop link as trusted so it opens on double-click.
+
+The build checks the installer tools before compiling, and stops with the command to install a missing tool. Pass `--no-installer` (`.\setup.cmd --no-installer`) to build only the package.
+
+- Windows: Inno Setup 6 (`winget install JRSoftware.InnoSetup`). Set `ISCC` to use an `ISCC.exe` outside the standard folders.
+- macOS: `pkgbuild` from the Xcode Command Line Tools.
+- Linux: `dpkg-deb` and the pinned AppImage tools. Download them once with `python scripts/package_installers.py fetch-appimage-tools`, which checks their SHA-256 and saves them in `dist/tools/`. Set `APPIMAGETOOL` and `APPIMAGE_RUNTIME` to use other copies.
+
+The installers are not signed. Windows SmartScreen and macOS Gatekeeper warn before opening them; see [Windows Defender and SmartScreen](#windows-defender-and-smartscreen).
+
 The package smoke test checks help, GUI startup and a bundled CLI session using a synthetic client. For CI coverage, interactive testing and account isolation, see [verification status](docs/verification.md).
 
 See the [third-party notices](THIRD_PARTY_NOTICES.md) for the reviewed standalone dependencies and the remaining checks before redistributing a binary.

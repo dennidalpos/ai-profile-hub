@@ -1,0 +1,25 @@
+#!/bin/sh
+# Removes the desktop link that postinst added for the user who runs the removal through sudo or
+# pkexec, only when the file still carries the package marker. Other users' links stay.
+set -e
+if [ "$1" = remove ] || [ "$1" = purge ]; then
+  user="${SUDO_USER:-}"
+  if [ -z "$user" ] && [ -n "${PKEXEC_UID:-}" ]; then
+    user=$(getent passwd "$PKEXEC_UID" | cut -d: -f1)
+  fi
+  if [ -n "$user" ] && [ "$user" != root ] && command -v runuser >/dev/null 2>&1; then
+    home=$(getent passwd "$user" | cut -d: -f6)
+    desktop=$(runuser -u "$user" -- xdg-user-dir DESKTOP 2>/dev/null || true)
+    if [ -z "$desktop" ] || [ "$desktop" = "$home" ]; then
+      desktop="$home/Desktop"
+    fi
+    link="$desktop/ai-profile-hub.desktop"
+    if [ -f "$link" ] && [ ! -L "$link" ] && grep -qx "X-AI-Profile-Hub-Installer=deb" "$link"; then
+      runuser -u "$user" -- rm -f "$link" || true
+    fi
+  fi
+  if command -v update-desktop-database >/dev/null 2>&1; then
+    update-desktop-database -q /usr/share/applications || true
+  fi
+fi
+exit 0

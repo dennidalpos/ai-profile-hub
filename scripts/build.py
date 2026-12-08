@@ -1,4 +1,4 @@
-"""Build a self-contained Qt package at setups/ai-profile-hub."""
+"""Build a self-contained Qt package at setups/ai-profile-hub and its installers at setups/installers."""
 
 import argparse
 import compileall
@@ -13,6 +13,11 @@ import subprocess
 import sys
 import sysconfig
 from tempfile import NamedTemporaryFile
+
+try:
+    from scripts import package_installers
+except ImportError:  # Run as scripts/build.py, with scripts/ first on sys.path.
+    import package_installers
 
 SCRIPTS = Path(__file__).resolve().parent
 ROOT = SCRIPTS.parent
@@ -92,8 +97,12 @@ def package_version():
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--dry-run', action='store_true', help='print the deployment command without compiling')
+    parser.add_argument('--no-installer', action='store_true', help='build only the package, without installers')
     args = parser.parse_args()
+    build_installers = not (args.no_installer or args.dry_run)
     print(f'Building AI Profile Hub {package_version()}')
+    if build_installers:
+        package_installers.check_tools(ROOT)
     if not compileall.compile_dir(ROOT / 'profile_switch', quiet=1):
         raise SystemExit('Python syntax check failed.')
     stage = ROOT / 'deployment' / 'native'
@@ -212,6 +221,11 @@ def main():
     pointer = ROOT / 'dist' / 'latest-native.txt'
     pointer.parent.mkdir(parents=True, exist_ok=True)
     pointer.write_text(str(binary), encoding='utf-8')
+    if build_installers:
+        source = binary if mode == 'onefile' else (target if sys.platform == 'darwin' else destination)
+        for installer in package_installers.build_installers(ROOT, package_version(), source,
+                                                             icon=stage / 'app.ico' if mode == 'onefile' else None):
+            print(f'Installer: {installer}')
 
 
 if __name__ == '__main__':

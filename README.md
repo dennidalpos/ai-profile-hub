@@ -45,7 +45,7 @@ For a work and personal pair, follow [the two-profiles guide](docs/two-profiles.
 ```powershell
 .\.venv\Scripts\python -m pip install -r requirements-dev.txt
 .\.venv\Scripts\python -m pytest -q
-.\setup.cmd                                   # self-contained package (setup.sh on macOS and Linux)
+.\setup.cmd                                   # package and installers (setup.sh on macOS and Linux)
 .\.venv\Scripts\python scripts\smoke_package.py
 ```
 

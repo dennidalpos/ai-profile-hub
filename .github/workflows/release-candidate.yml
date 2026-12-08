@@ -49,6 +49,16 @@ jobs:
           with open(os.environ['GITHUB_PATH'], 'a', encoding='utf-8') as stream:
               print(scripts, file=stream)
       - run: python -m pip install -r requirements-dev.txt
+      - name: Install Inno Setup when the runner lacks it
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          if (-not (Test-Path "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe")) {
+            choco install innosetup --yes --no-progress
+          }
+      - name: Fetch the pinned AppImage tools
+        if: runner.os == 'Linux'
+        run: python scripts/package_installers.py fetch-appimage-tools
       - run: python scripts/build.py
         env:
           QT_QPA_PLATFORM: offscreen
@@ -56,17 +66,25 @@ jobs:
         env:
           QT_QPA_PLATFORM: offscreen
       - name: Record inventory and checksums
-        run: python scripts/release_evidence.py setups/ai-profile-hub --output dist/evidence/${{ runner.os }} --commit "$(git rev-parse HEAD)"
+        run: |
+          python scripts/release_evidence.py setups/ai-profile-hub --output dist/evidence/${{ runner.os }} --commit "$(git rev-parse HEAD)"
+          python scripts/release_evidence.py setups/installers --output dist/evidence/${{ runner.os }}-installers --commit "$(git rev-parse HEAD)"
         shell: bash
       - name: Attest package provenance
         uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
           subject-checksums: dist/evidence/${{ runner.os }}/SHA256SUMS
+      - name: Attest installer provenance
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-checksums: dist/evidence/${{ runner.os }}-installers/SHA256SUMS
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: release-candidate-${{ runner.os }}
           path: |
             dist/evidence/${{ runner.os }}/
+            dist/evidence/${{ runner.os }}-installers/
             setups/ai-profile-hub/
+            setups/installers/
           retention-days: 90
           if-no-files-found: error

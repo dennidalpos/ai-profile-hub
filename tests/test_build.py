@@ -20,7 +20,7 @@ def build_workspace(tmp_path, monkeypatch):
     (tmp_path / 'profile_switch' / '__init__.py').touch()
     shutil.copytree(source / 'profile_switch' / 'assets', tmp_path / 'profile_switch' / 'assets')
     monkeypatch.setattr(build, 'ROOT', tmp_path)
-    monkeypatch.setattr(build.sys, 'argv', ['build.py'])
+    monkeypatch.setattr(build.sys, 'argv', ['build.py', '--no-installer'])
     return tmp_path
 
 

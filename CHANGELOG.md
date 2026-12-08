@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+### Added
+- `setup.cmd` and `setup.sh` also build installers in `setups/installers/`, each with a desktop shortcut: a per-user Inno Setup installer on Windows (Start menu shortcut and uninstaller, no administrator rights), a `.pkg` for `/Applications` on macOS, and on Linux a `tar.gz` with a per-user `install.sh`, a `.deb` for `/opt` and an AppImage (`--install` adds the menu entry and desktop link). A missing installer tool stops the build before compiling; `--no-installer` builds only the package. `python scripts/package_installers.py fetch-appimage-tools` downloads the pinned appimagetool 1.9.1 and runtime 20251108 and checks their SHA-256. The release-candidate workflow keeps the installers with their checksums and provenance.
+
 ### Fixed
 - Desktop shortcuts on Windows: a profile name with a typographic apostrophe (`’`) could end the PowerShell string and run the rest of the name as a command. Shortcut values are now passed as environment variables.
 - Shortcut file names now replace a backslash and drop a trailing dot or space left after truncation to 80 characters.
