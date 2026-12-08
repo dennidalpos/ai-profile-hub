@@ -52,3 +52,25 @@ Name: "{autodesktop}\AI Profile Hub"; Filename: "{app}\ai-profile-hub.exe"; Work
 
 [Run]
 Filename: "{app}\ai-profile-hub.exe"; Description: "{cm:LaunchProgram,AI Profile Hub}"; Flags: nowait postinstall skipifsilent
+
+[Code]
+// Hub can register itself for claude:// and codex:// links. Remove a registration only while it still
+// starts this installation, so a portable copy registered later keeps its own handler.
+procedure RemoveLinkHandler(ProgId, Flag: String);
+var
+  Command: String;
+  ResultCode: Integer;
+begin
+  if RegQueryStringValue(HKCU, 'Software\Classes\' + ProgId + '\shell\open\command', '', Command) and
+     (Pos(Lowercase(ExpandConstant('{app}\ai-profile-hub.exe')), Lowercase(Command)) > 0) then
+    Exec(ExpandConstant('{app}\ai-profile-hub.exe'), Flag, '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
+end;
+
+procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
+begin
+  if CurUninstallStep = usUninstall then
+  begin
+    RemoveLinkHandler('AIProfileHub.ClaudeLink', '--unregister-claude-links');
+    RemoveLinkHandler('AIProfileHub.CodexLink', '--unregister-codex-links');
+  end;
+end;

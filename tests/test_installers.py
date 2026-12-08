@@ -66,6 +66,13 @@ def test_windows_script_is_per_user_with_a_default_desktop_shortcut():
     assert '{autodesktop}\\AI Profile Hub' in script
 
 
+def test_windows_uninstall_removes_only_link_handlers_of_this_installation():
+    script = (installers.TEMPLATES / 'windows.iss').read_text(encoding='utf-8')
+    assert "RemoveLinkHandler('AIProfileHub.ClaudeLink', '--unregister-claude-links')" in script
+    assert "RemoveLinkHandler('AIProfileHub.CodexLink', '--unregister-codex-links')" in script
+    assert "ExpandConstant('{app}\\ai-profile-hub.exe')" in script and 'usUninstall' in script
+
+
 def test_macos_postinstall_links_the_installed_bundle():
     script = installers.render('macos-postinstall', APP_BUNDLE='AI Profile Hub.app')
     assert '/Applications/AI Profile Hub.app' in script and '@' not in script
@@ -192,11 +199,15 @@ def test_linux_install_script_keeps_a_foreign_desktop_file(tmp_path):
     (home / 'Desktop').mkdir(parents=True)
     foreign = home / 'Desktop' / 'ai-profile-hub.desktop'
     foreign.write_text('[Desktop Entry]\nName=Mine\n')
+    own_command = home / '.local' / 'bin' / 'ai-profile-hub'
+    own_command.parent.mkdir(parents=True)
+    own_command.write_text('#!/bin/sh\necho mine\n')
     env = {'HOME': str(home), 'PATH': '/usr/bin:/bin'}
     result = subprocess.run(['sh', str(bundle / 'install.sh')], env=env, check=True, capture_output=True, text=True)
-    assert 'Kept the existing' in result.stdout
+    assert f'Kept the existing {foreign}' in result.stdout and f'Kept the existing {own_command}' in result.stdout
     subprocess.run(['sh', str(home / '.local/lib/ai-profile-hub/install.sh'), '--uninstall'], env=env, check=True)
     assert foreign.read_text() == '[Desktop Entry]\nName=Mine\n'
+    assert own_command.read_text() == '#!/bin/sh\necho mine\n'
 
 
 def stub(directory, name, body):

@@ -80,7 +80,11 @@ install_app() {
   mv "$staging" "$prefix"
   mkdir -p "$bindir" "$(dirname -- "$icon")"
   cp "$prefix/$APP_ID.svg" "$icon"
-  ln -sfn "$target" "$bindir/$APP_ID"
+  if [ -L "$bindir/$APP_ID" ] || [ ! -e "$bindir/$APP_ID" ]; then
+    ln -sfn "$target" "$bindir/$APP_ID"
+  else
+    echo "Kept the existing $bindir/$APP_ID; start Hub from the menu or $target."
+  fi
   write_entry "$menu" "$target"
   refresh_menu
   if [ -d "$(dirname -- "$link")" ]; then
