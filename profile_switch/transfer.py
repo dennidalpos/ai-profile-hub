@@ -373,21 +373,40 @@ def table_identity(name):
     return tuple(parts[:2] if parts[0] in TOML_NESTED else parts[:1])
 
 
+def toml_statements(lines):
+    """Split top-level lines into (parsed statement, lines); handles dotted and quoted keys and multi-line values."""
+    statements, chunk = [], []
+    for line in lines:
+        if not chunk and (not line.strip() or line.lstrip().startswith("#")):
+            continue
+        chunk.append(line)
+        try:
+            parsed = tomllib.loads("\n".join(chunk))
+        except tomllib.TOMLDecodeError:
+            continue  # a value that spans several lines is not complete yet
+        statements.append((parsed, chunk))
+        chunk = []
+    return statements
+
+
+def toml_key_names(value):
+    """Every key name in a parsed statement, nested ones included."""
+    for key, nested in value.items():
+        yield key
+        if isinstance(nested, dict):
+            yield from toml_key_names(nested)
+
+
 def merge_toml(source_text, target_text):
     """Append tables and top-level keys absent from the target, leaving its text untouched."""
     target = tomllib.loads(target_text) if target_text.strip() else {}
     tomllib.loads(source_text)
     preamble, sections, _ = toml_sections(source_text)
-    statements, current = [], None
-    for line in preamble:
-        match = re.match(r"^([A-Za-z0-9_\-]+)\s*=", line)
-        if match:
-            current = [match.group(1), [line]]
-            statements.append(current)
-        elif current and line.strip() and not line.lstrip().startswith("#"):
-            current[1].append(line)
-    new_keys = [line for key, lines in statements
-                if key not in target and key not in TOML_SKIPPED and not SECRET_KEY.search(key) for line in lines]
+    # A dotted key such as features.x = 1 defines the table "features", so it is added only when the
+    # target has no "features" at all; otherwise the target could end up defining that table twice.
+    new_keys = [line for parsed, lines in toml_statements(preamble)
+                if not any(key in target or key in TOML_SKIPPED for key in parsed)
+                and not any(SECRET_KEY.search(name) for name in toml_key_names(parsed)) for line in lines]
     new_tables = []
     for name, lines in sections:
         identity = table_identity(name)

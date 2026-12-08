@@ -293,6 +293,24 @@ def test_toml_with_a_byte_order_mark_is_merged(tmp_path):
     assert not report.errors
 
 
+def test_toml_merge_keeps_dotted_quoted_and_multi_line_top_level_keys():
+    source = ('model = "a"\nfeatures.web_search = true\n"quoted key" = 1\n'
+              'list = [\n  "x",\n  "y",\n]\nnotes = """\nline = not a key\n"""\n'
+              'tools.github_token = "secret"\n\n[mcp_servers.x]\ncommand = "y"\n')
+    merged, changed = transfer.merge_toml(source, 'model = "b"\n')
+    data = tomllib.loads(merged)
+    assert changed and data["model"] == "b"
+    assert data["features"] == {"web_search": True} and data["quoted key"] == 1
+    assert data["list"] == ["x", "y"] and data["notes"] == "line = not a key\n"
+    assert "tools" not in data and data["mcp_servers"]["x"]["command"] == "y"
+
+
+def test_toml_merge_leaves_a_table_the_target_already_defines():
+    target = 'model = "b"\n\n[features]\nother = 1\n'
+    merged, changed = transfer.merge_toml('features.web_search = true\n', target)
+    assert (merged, changed) == (target, False)
+
+
 def test_restore_keeps_files_changed_after_the_transfer(tmp_path):
     home, folder = tmp_path / "home", tmp_path / "profile"
     write(home / ".claude.json", json.dumps({"mcpServers": {"old": {"command": "o"}}}))
