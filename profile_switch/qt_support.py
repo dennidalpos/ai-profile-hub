@@ -1,13 +1,14 @@
 """Qt presentation models, worker bridge and application palette."""
 
 from pathlib import Path
-from tempfile import gettempdir
 
 from PySide6.QtCore import QAbstractTableModel, QModelIndex, QObject, QPoint, QRect, QRunnable, QSize, Qt, Signal
 from PySide6.QtGui import QAccessible, QColor, QFont, QFontMetrics, QImage, QPainter, QPalette, QPen
 from PySide6.QtWidgets import QAccessibleWidget, QLabel, QLayout, QPushButton, QSizePolicy, QStyle, QStyledItemDelegate, QStyleOptionViewItem, QApplication
 
 from .catalog import SERVICES, TARGETS
+from .platform_tools import private_directory
+from .store import data_root
 
 
 class FlowLayout(QLayout):
@@ -315,8 +316,11 @@ class Worker(QRunnable):
 
 
 def combo_arrow(color):
-    """A drop-down chevron in the theme's text color; style sheets need a file, so it is cached in the temp folder."""
-    path = Path(gettempdir()) / f"ai-profile-hub-arrow-{color.lstrip('#')}.png"
+    """A drop-down chevron in the theme's text color; style sheets need a file, so it is cached in the data folder.
+
+    Not the shared temp folder: on a multi-user system another account could create that name first.
+    """
+    path = Path(private_directory(data_root() / "cache")) / f"arrow-{color.lstrip('#')}.png"
     if not path.exists():
         image = QImage(24, 24, QImage.Format.Format_ARGB32)
         image.fill(Qt.GlobalColor.transparent)

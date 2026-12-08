@@ -13,11 +13,11 @@ from PySide6.QtGui import QAccessible, QAccessibleAnnouncementEvent, QKeySequenc
 from PySide6.QtWidgets import QMessageBox, QPushButton
 
 from profile_switch import codex_links, launch, ui
-from profile_switch.qt_support import ElidedLabel, HeadingLabel
+from profile_switch.qt_support import ElidedLabel, HeadingLabel, combo_arrow
 from profile_switch.transfer import Estimate, Plan, Report, Volume
 from profile_switch.services import Availability, OperationResult, ProfileService
 from profile_switch.launch import ClientRunningError
-from profile_switch.store import Profile, Store
+from profile_switch.store import Profile, Store, data_root
 
 
 @pytest.fixture
@@ -772,3 +772,8 @@ def test_actions_stay_disabled_until_startup_checks_finish(qtbot, tmp_path):
     qtbot.waitUntil(lambda: not widget.starting, timeout=3000)
     assert widget.open_button.isEnabled()
     qtbot.waitUntil(lambda: not widget.busy and not widget.jobs)
+
+
+def test_theme_arrow_is_cached_in_the_private_data_folder(qapp):
+    path = Path(combo_arrow("#123456"))
+    assert path.is_file() and path.parent == data_root() / "cache"
