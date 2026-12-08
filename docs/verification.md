@@ -180,3 +180,19 @@ macOS: the `.pkg` was not built locally. It is built only by the release-candida
 ## Repository audit on 2026-12-08 (evening)
 
 The Claude Code environment variable list (code.claude.com/docs/en/env-vars and the Microsoft Foundry page) names provider switches that Hub did not refuse: `CLAUDE_CODE_USE_FOUNDRY`, `CLAUDE_CODE_USE_MANTLE`, `CLAUDE_CODE_USE_ANTHROPIC_AWS` and `CLAUDE_CODE_USE_ANTHROPIC_GOOGLE_CLOUD`. It also names credentials that Hub did not remove. Both lists are extended and covered by `tests/test_services.py`; an empty value stays allowed because Claude Code treats it as unset. On Windows 11, the rebuilt per-user installer was installed silently with a test Claude handler pointing at the installed EXE and a Codex handler pointing at another path. The uninstaller removed the Claude class, capability and RegisteredApplications entries and kept the Codex handler. The owner's manual copy and shortcuts were backed up and restored. The Linux `install.sh` change was tested in WSL Ubuntu 24.04. Suite: 260 passed, 8 skipped on Windows; installer, launch and smoke tests 54 passed, 2 skipped in WSL.
+
+## Data folder rename, Codex tray icon and Quit on 2026-12-08 (night)
+
+All three checks ran on Windows 11 26300 with the EXE in `setups/ai-profile-hub` rebuilt from `b82f55c` (SHA-256 `BEF09F46D9462C3F698F2F78505E60C84291BCA9C171087C6148402F725800F8`), Codex Store 26.1201.5006.0, and a temporary `LOCALAPPDATA`. The owner chose to test on copies without sign-in. The copy held `profiles.sqlite3` and the `codex` folders of the two real Codex profiles, named `AIProfileSwitch`. `auth.json`, its lock files, `.sandbox-secrets` and the Electron `desktop` folder were left out, so the copied Codex instances opened signed out. The copy's Codex threads were first pointed at the legacy folder with `rebase_threads` (44 rows with a rollout file). A stand-in CLI profile that records `CLAUDE_CONFIG_DIR` was added. The copy was deleted afterwards.
+
+- Terminal before the rename: `--session` exited 0 and received `AIProfileSwitch\sessions\<id>\claude-code`. Nothing was renamed.
+- Desktop client running: `--launch` started a Codex copy whose ten processes all carry the legacy `--user-data-dir`. A Hub window started next left `AIProfileSwitch` in place (deferred).
+- No client running: a new Hub window renamed the folder to `AIProfileHub` and repointed the 44 threads with a rollout file to the new path. Rows without a file, already ghosts in the source data, kept their old paths because migration does not remove rows.
+- Terminal after the rename: `--session` exited 0 and received `AIProfileHub\sessions\<id>\claude-code`.
+- Both Codex copies started from the renamed folder (ten processes each). Their session lists were not seen, because the copies were signed out and their windows were masked in screenshots.
+
+With both copies, the owner's Hub Codex profile and a default Codex started at boot all running, the notification area showed one ChatGPT icon. Clicking it brought forward the default Codex instance, the first one started, not a Hub profile.
+
+In the Hub window on the copy, **More** > **Quit this profile's client** on the copied profile `ad6598f9…` ended its ten processes and showed "Client quit.". The owner's real profile with the same ID (other folder), the other copy and the default Codex kept running. No `CODEX_*` value or temporary path was left in `HKCU\Environment`.
+
+Not verified: sessions opening in a signed-in Codex after the rename, a second Hub window or a terminal client as a blocker of the rename (the process check reads only command lines), and Quit on a Claude Desktop profile.
