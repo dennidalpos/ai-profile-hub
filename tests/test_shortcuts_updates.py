@@ -59,6 +59,12 @@ def test_manifest_rejects_insecure_or_unverifiable_assets(asset):
         updates.parse_manifest(json.dumps({"version": "1.0.0", "assets": {"linux": asset}}))
 
 
+@pytest.mark.parametrize("assets", [["linux"], "linux", 1])
+def test_manifest_with_assets_that_are_not_an_object_is_refused(assets):
+    with pytest.raises(ValueError, match="assets must be a JSON object"):
+        updates.parse_manifest(json.dumps({"version": "1.0.0", "assets": assets}))
+
+
 def signed(text):
     import base64
     from cryptography.hazmat.primitives import serialization

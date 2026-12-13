@@ -77,8 +77,11 @@ def parse_manifest(text):
     if not isinstance(data, dict):
         raise ValueError("The release manifest must be a JSON object.")
     parse_version(data.get("version", ""))
+    entries = data.get("assets") or {}
+    if not isinstance(entries, dict):
+        raise ValueError("The release manifest assets must be a JSON object.")
     assets = {}
-    for name, entry in (data.get("assets") or {}).items():
+    for name, entry in entries.items():
         if name not in PLATFORMS.values() or not isinstance(entry, dict):
             continue
         url, digest = str(entry.get("url", "")), str(entry.get("sha256", ""))
