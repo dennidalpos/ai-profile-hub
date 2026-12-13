@@ -91,6 +91,19 @@ def test_unrelated_profile_and_case_sensitive_unix_paths():
         assert platform_tools.uses_profile_directory('client --user-data-dir="/data/with spaces/aaa/browser"', '/data/with spaces/aaa')
 
 
+def test_unquoted_ps_path_with_spaces_is_detected():
+    # ps prints no quotes; the macOS data folder is ~/Library/Application Support/AI Profile Hub.
+    folder = '/Users/u/Library/Application Support/AI Profile Hub/sessions/aaa'
+    with patch.object(platform_tools.sys, "platform", "darwin"):
+        assert platform_tools.uses_profile_directory(
+            f'/Applications/Claude.app/Contents/MacOS/Claude --user-data-dir={folder}/claude-desktop --flag', folder)
+        assert platform_tools.uses_profile_directory(f'Claude --user-data-dir {folder}', folder)
+        assert not platform_tools.uses_profile_directory(
+            '/Applications/Claude.app/Contents/MacOS/Claude --user-data-dir=/Users/u/Library/Application Support/AI '
+            'Profile Hub/sessions/aaab/claude-desktop', folder)
+        assert not platform_tools.uses_profile_directory('Claude --user-data-dir=/Users/u/Library/Application x', folder)
+
+
 def test_removal_refuses_normalized_active_path(tmp_path):
     store = Store(tmp_path / 'synthetic')
     profile = store.profile(store.save('claude', 'Synthetic', 'web'))

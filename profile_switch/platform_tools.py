@@ -473,9 +473,16 @@ def uses_profile_directory(arguments, folder):
     # Accept --flag=value, --flag value, and a quoted whole --flag=value token.
     pattern = r'''(?:^|\s)(?:"--user-data-dir=([^"\r\n]+)"|'--user-data-dir=([^'\r\n]+)'|--user-data-dir(?:=|\s+)(?:"([^"\r\n]+)"|'([^'\r\n]+)'|([^\s"']+)))'''
     for match in re.finditer(pattern, arguments, re.MULTILINE):
-        value = normalize(normpath(next(part for part in match.groups() if part is not None))).rstrip(separator)
-        if value == root or value.startswith(root + separator):
-            return True
+        values = [next(part for part in match.groups() if part is not None)]
+        if match.group(5) is not None:
+            # ps prints arguments without quotes, so an unquoted path such as
+            # ".../Application Support/AI Profile Hub/..." can run past a space: try every word boundary.
+            rest = arguments[match.start(5):].split("\n", 1)[0].rstrip("\r")
+            values = [rest[:end.start()] for end in re.finditer(r"\s|$", rest)]
+        for value in values:
+            value = normalize(normpath(value)).rstrip(separator)
+            if value == root or value.startswith(root + separator):
+                return True
     return False
 
 
