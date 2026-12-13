@@ -26,8 +26,8 @@ DENIED_NAMES = {
 }
 DATABASES = {".sqlite", ".sqlite3", ".db"}
 # Settings that would re-introduce credentials or force another login into an isolated profile.
-SETTINGS_SKIPPED = {"env", "apiKeyHelper", "awsAuthRefresh", "awsCredentialExport", "forceLoginMethod",
-                    "forceLoginOrgUUID"}
+SETTINGS_SKIPPED = {"env", "apiKeyHelper", "customHeadersHelper", "awsAuthRefresh", "awsCredentialExport",
+                    "forceLoginMethod", "forceLoginOrgUUID"}
 PROJECT_KEYS = ("mcpServers", "enabledMcpjsonServers", "disabledMcpjsonServers", "hasTrustDialogAccepted")
 ATOMIC_KEYS = {"mcpServers"}
 TOML_NESTED = {"mcp_servers", "projects", "profiles", "model_providers"}

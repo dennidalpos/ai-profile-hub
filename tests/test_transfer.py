@@ -52,6 +52,17 @@ def test_claude_mcp_import_is_additive_and_skips_identity(tmp_path):
     assert report.backup is not None
 
 
+@pytest.mark.parametrize("direction", [transfer.IMPORT, transfer.EXPORT])
+def test_claude_settings_transfer_skips_credential_helpers(tmp_path, direction):
+    home, folder = tmp_path / "home", tmp_path / "profile"
+    native, profiled = home / ".claude" / "settings.json", folder / "claude-code" / "settings.json"
+    source, target = (native, profiled) if direction == transfer.IMPORT else (profiled, native)
+    write(source, json.dumps({"theme": "dark", "apiKeyHelper": "get-key",
+                              "customHeadersHelper": "print-gateway-headers"}))
+    transfer.transfer(pick(home, folder, "claude", "cli", "settings"), direction, tmp_path / "backups")
+    assert json.loads(target.read_text(encoding="utf-8")) == {"theme": "dark"}
+
+
 def test_history_copy_skips_credentials_and_existing_files(tmp_path):
     home, folder = tmp_path / "home", tmp_path / "profile"
     write(home / ".claude" / "projects" / "repo" / "a.jsonl", "new")
