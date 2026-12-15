@@ -816,3 +816,87 @@ def test_actions_stay_disabled_until_startup_checks_finish(qtbot, tmp_path):
 def test_theme_arrow_is_cached_in_the_private_data_folder(qapp):
     path = Path(combo_arrow("#123456"))
     assert path.is_file() and path.parent == data_root() / "cache"
+
+
+class ListeningRelay(FakeRelay):
+    def __init__(self, *args):
+        super().__init__(*args)
+        self.forward, self.route = args[2], args[3]
+        self.listening = False
+
+    def listen(self):
+        self.listening = True
+        return True
+
+
+def test_link_routing_registers_handlers_while_hub_is_open(window, windows_sign_in, monkeypatch):
+    removed = []
+    monkeypatch.setattr(ui, "ClaudeSignInRelay", ListeningRelay)
+    monkeypatch.setattr(codex_links, "CodexSignInRelay", ListeningRelay)
+    monkeypatch.setattr(ui.claude_links, "unregister_handler", lambda: removed.append("claude"))
+    monkeypatch.setattr(codex_links, "unregister_handler", lambda: removed.append("codex"))
+    assert window.start_link_routing() == {"claude", "codex"}
+    assert window.claude_relay.listening and window.codex_relay.listening
+    assert "Default apps" in window.statusBar().currentMessage()
+    assert window.store.setting(ui.LINK_HANDLERS_SETTING) == "claude,codex"
+    window.close()
+    assert removed == ["claude", "codex"] and window.store.setting(ui.LINK_HANDLERS_SETTING) == ""
+
+
+def test_link_routing_keeps_a_handler_it_did_not_register(window, windows_sign_in, monkeypatch):
+    removed = []
+    monkeypatch.setattr(ui, "ClaudeSignInRelay", ListeningRelay)
+    monkeypatch.setattr(codex_links, "CodexSignInRelay", ListeningRelay)
+    monkeypatch.setattr(ui.claude_links, "ensure_handler", lambda: False)
+    monkeypatch.setattr(codex_links, "ensure_handler", lambda: False)
+    monkeypatch.setattr(ui.claude_links, "unregister_handler", lambda: removed.append("claude"))
+    monkeypatch.setattr(codex_links, "unregister_handler", lambda: removed.append("codex"))
+    # A Hub that crashed left its Codex handler behind; this start owns it again.
+    window.store.save_setting(ui.LINK_HANDLERS_SETTING, "codex")
+    assert window.start_link_routing() == {"codex"}
+    window.stop_link_routing()
+    assert removed == ["codex"]
+
+
+def test_link_routing_drops_a_handler_when_another_hub_receives_links(window, windows_sign_in, monkeypatch):
+    removed = []
+    monkeypatch.setattr(ui, "ClaudeSignInRelay", LockedRelay)
+    monkeypatch.setattr(codex_links, "CodexSignInRelay", LockedRelay)
+    LockedRelay.listen = lambda self: False
+    try:
+        monkeypatch.setattr(ui.claude_links, "unregister_handler", lambda: removed.append("claude"))
+        monkeypatch.setattr(codex_links, "unregister_handler", lambda: removed.append("codex"))
+        assert window.start_link_routing() == set()
+        assert removed == ["claude", "codex"]
+    finally:
+        del LockedRelay.listen
+
+
+def test_a_link_goes_to_the_only_running_profile(window, qtbot, monkeypatch):
+    work = saved(window, "claude", "Work desktop", "desktop")
+    saved(window, "claude", "Personal desktop", "desktop")
+    codex = saved(window, "chatgpt", "Codex desktop", "desktop")
+    sent = []
+    monkeypatch.setattr(ui, "forward_profile_link", lambda store, profile_id, link: sent.append((profile_id, link)))
+    window.service.running_profiles = lambda profiles: {work.id, codex.id}
+    assert window.route_link("claude", "claude://claude.ai/connector")
+    qtbot.waitUntil(lambda: sent == [(work.id, "claude://claude.ai/connector")])
+    window.service.running_profiles = lambda profiles: set()
+    assert not window.route_link("claude", "claude://claude.ai/connector")
+
+
+def test_several_running_profiles_ask_which_one_gets_the_link(window, qtbot, monkeypatch):
+    work = saved(window, "claude", "Work desktop", "desktop")
+    personal = saved(window, "claude", "Personal desktop", "desktop")
+    sent, asked = [], []
+    monkeypatch.setattr(ui, "forward_profile_link", lambda store, profile_id, link: sent.append(profile_id))
+    window.service.running_profiles = lambda profiles: {work.id, personal.id}
+    answers = [("Work desktop", True), ("", False)]
+    monkeypatch.setattr(ui.QInputDialog, "getItem",
+                        lambda parent, title, text, items, *rest: asked.append(items) or answers.pop(0))
+    assert window.route_link("claude", "claude://claude.ai/connector")
+    qtbot.waitUntil(lambda: sent == [work.id])
+    assert window.route_link("claude", "claude://claude.ai/connector")
+    qtbot.waitUntil(lambda: not answers)
+    assert sent == [work.id] and "not opened" in window.statusBar().currentMessage()
+    assert sorted(asked[0]) == ["Personal desktop", "Work desktop"]

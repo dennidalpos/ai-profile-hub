@@ -121,6 +121,10 @@ class CodexSignInRelay(ClaudeSignInRelay):
         parse_codex_link(link)
         return True
 
+    def ticket_accepts(self, link):
+        # Codex signs in through its own link, so any Codex link completes a pending sign-in.
+        return self.accepts(link)
+
 
 def forward_profile_link(store, profile_id, link):
     profile = store.profile(profile_id)

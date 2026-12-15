@@ -197,3 +197,58 @@ def test_default_apps_page_opens_the_generic_windows_page(monkeypatch):
     claude_links.open_default_apps_page()
 
     assert opened == ["ms-settings:defaultapps"]
+
+
+def relay_send(qtbot, name, link):
+    script = ("import sys; from PySide6.QtCore import QCoreApplication; "
+              "from profile_switch import claude_links; claude_links.log_event = lambda _: None; "
+              "app = QCoreApplication([]); print(claude_links.send_to_relay(*sys.argv[1:]).decode())")
+    with subprocess.Popen([sys.executable, "-c", script, name, link], stdout=subprocess.PIPE, text=True) as helper:
+        qtbot.waitUntil(lambda: helper.poll() is not None, timeout=4000)
+        return helper.communicate()[0].strip()
+
+
+def test_a_listening_relay_routes_every_link_to_the_running_profile(qtbot, tmp_path, monkeypatch):
+    monkeypatch.setattr(claude_links, "data_root", lambda: tmp_path)
+    name = "ai-profile-hub-test-" + uuid4().hex
+    forwarded, routed, running = [], [], [True]
+    relay = claude_links.ClaudeSignInRelay(name, tmp_path / "claude-link.lock", lambda *args: forwarded.append(args),
+                                           lambda link: routed.append(link) or running[0])
+    connector = "claude://claude.ai/mcp/oauth/callback?code=synthetic&state=synthetic"
+    try:
+        assert relay.listen()
+        assert relay_send(qtbot, name, connector) == "routed"
+        assert relay.arm("signing-in")
+        assert relay_send(qtbot, name, GOOGLE_LINK) == "routed"
+        assert forwarded == [("signing-in", GOOGLE_LINK)] and relay.pending is None
+        # The sign-in is over, but the relay keeps routing links while Hub is open.
+        assert relay_send(qtbot, name, GOOGLE_LINK) == "routed"
+        running[0] = False
+        assert relay_send(qtbot, name, connector) == "fallback"
+        assert routed == [connector, GOOGLE_LINK, connector]
+        assert relay_send(qtbot, name, 'claude://x"') == "failed"
+        relay.close()
+        assert relay_send(qtbot, name, connector) == "fallback"
+    finally:
+        relay.close()
+
+
+def test_a_relay_that_only_serves_a_sign_in_does_not_route_other_links(qtbot, tmp_path, monkeypatch):
+    monkeypatch.setattr(claude_links, "data_root", lambda: tmp_path)
+    name = "ai-profile-hub-test-" + uuid4().hex
+    relay = claude_links.ClaudeSignInRelay(name, tmp_path / "claude-link.lock", lambda *_: pytest.fail("forwarded"),
+                                           lambda link: pytest.fail("routed"))
+    try:
+        assert relay.arm("signing-in")
+        assert relay_send(qtbot, name, "claude://claude.ai/new") == "fallback"
+        assert relay.pending is not None
+    finally:
+        relay.close()
+
+
+def test_codex_ticket_accepts_any_codex_link():
+    from profile_switch import codex_links
+    relay = codex_links.CodexSignInRelay("n", Path("l"), lambda *_: None)
+    assert relay.ticket_accepts("chatgpt://auth/callback?code=1")
+    with pytest.raises(ValueError):
+        relay.ticket_accepts("claude://login/google-auth")

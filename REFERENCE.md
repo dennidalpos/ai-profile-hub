@@ -1,6 +1,6 @@
 # AI Profile Hub
 
-AI Profile Hub is a desktop launcher for **Windows, macOS and Linux**. Use it to save and reopen work and personal profiles for Claude Code, Codex and Antigravity / Gemini. Pick a web, terminal or desktop client for each profile. You sign in and confirm the account in that client. On Windows, **Sign in** for a desktop client detects running instances, offers to force close them after confirmation, and routes the browser return of Claude Desktop and Codex to the profile that asked, with a temporary link handler that Hub removes afterwards.
+AI Profile Hub is a desktop launcher for **Windows, macOS and Linux**. Use it to save and reopen work and personal profiles for Claude Code, Codex and Antigravity / Gemini. Pick a web, terminal or desktop client for each profile. You sign in and confirm the account in that client. On Windows, **Sign in** for a desktop client detects running instances, offers to force close them after confirmation, and routes the browser return of Claude Desktop and Codex to the profile that asked. While Hub is open, other links that come back from the browser, such as connector authorizations, go to the profile whose desktop client is running.
 
 ![AI Profile Hub in Dark appearance with six work and personal profiles. The two Codex profiles are selected.](docs/screenshots/profiles-dark.png)
 
@@ -136,11 +136,23 @@ For the ChatGPT desktop app, Antigravity App and Antigravity IDE, create a profi
 
 To find a profile's session folder, select it and read its details (**Details** in a compact window). The launcher leaves authentication files under the client's control. Clients run as the same operating system user and can access the same projects and system services.
 
+### Browser returns and connector authorizations on Windows
+
+Sign-ins and connector authorizations finish in the browser, which hands a `claude://`, `codex://` or `chatgpt://` link back to Windows. Windows gives it to the default app, which is the Claude or Codex window started outside Hub, so the profile that asked never receives it. A new Claude Desktop profile can trigger this on its own: at its first start it opens the Google sign-in in the browser, and with an existing browser session the return reaches the default Claude window.
+
+While the Hub window is open on Windows, Hub registers **AI Profile Hub Claude Links** and **AI Profile Hub Codex Links** and receives these links:
+
+1. A pending **Sign in** from Hub keeps priority: its return goes to the profile that asked, as described below.
+2. Any other link goes to the Hub desktop profile of that product whose client is running. When several are running, Hub asks which one should receive it; the link carries an authorization for that account, so cancel if you are unsure. When none is running, the link opens the default app as before.
+3. When Hub closes, it removes the entries it registered at start. An entry you registered yourself with `--register-claude-links` or `--register-codex-links` is kept. An entry left by a Hub that was closed by force is removed at the next close.
+
+Windows does not let an application choose itself as the default. Assign the `CLAUDE`, `CODEX` and `CHATGPT` link types to these entries once under **Settings → Apps → Default apps**; Hub shows a reminder in its status bar until you do. While Hub is closed, links open the default apps.
+
 ### Google sign-in for Claude Desktop on Windows
 
 The experimental link handler is opt-in. To register it once, run `./ai-profile-hub.exe --register-claude-links` in PowerShell. In the Windows Default apps page that opens, assign the `CLAUDE` link type to **AI Profile Hub Claude Links**. After registration, open the EXE normally, including after moving or updating it. Hub updates its own registered path at startup and Windows retains your default-app choice.
 
-Select one Claude Desktop profile and choose **Sign in**. Keep Hub open, choose **Continue with Google** in Claude, then allow Chrome to open the link. Hub routes the next Google return to the selected profile for up to five minutes. Closing Hub or using the route ends the handoff. Other Claude links open the regular Claude Desktop app. Windows keeps your link-handler choice until you select Claude again under **Settings → Apps → Default apps**.
+Select one Claude Desktop profile and choose **Sign in**. Keep Hub open, choose **Continue with Google** in Claude, then allow Chrome to open the link. Hub routes the next Google return to the selected profile for up to five minutes. Closing Hub or using the route ends the handoff. Other Claude links follow the rules under **Browser returns and connector authorizations on Windows**. Windows keeps your link-handler choice until you select Claude again under **Settings → Apps → Default apps**.
 
 If the browser return fails, use **Continue with email** and enter the code in the original Claude Desktop window. [Windows Default apps](https://learn.microsoft.com/en-us/windows/apps/develop/windows-integration/default-apps-platform) · [Claude sign-in help](https://support.claude.com/en/articles/13189465-log-in-to-your-claude-account)
 
@@ -155,8 +167,8 @@ Releases before 0.1.1 stored data in `AIProfileSwitch` (`AI Profile Switch` on m
 After you sign in with the browser, Windows opens the `codex://` or `chatgpt://` link with the installed Codex app, which is the default profile and not the one Hub started. Hub handles this when you choose **Sign in** on a Codex or Claude desktop profile.
 
 1. Hub adds **AI Profile Hub Codex Links** (or **AI Profile Hub Claude Links**) to your user registry and opens Windows Default apps. Windows does not let an application choose itself, so assign the `CODEX` and `CHATGPT` (or `CLAUDE`) link types to that entry once for the sign-in.
-2. Finish the sign-in in the browser and confirm the prompt that opens the app. Hub routes the link for five minutes, to the profile that requested the sign-in only. Other links open the installed app as before.
-3. When the link is routed, the five minutes end or you close Hub, Hub removes the entry it created. An entry you registered yourself is kept.
+2. Finish the sign-in in the browser and confirm the prompt that opens the app. Hub routes the link for five minutes, to the profile that requested the sign-in only. Other links follow the rules under **Browser returns and connector authorizations on Windows**.
+3. Hub removes the entry it created when you close Hub. An entry you registered yourself is kept.
 
 Run `./ai-profile-hub.exe --unregister-codex-links` or `--unregister-claude-links` to remove a leftover entry, for example after Hub was closed by force. `--register-codex-links` and `--register-claude-links` keep the entry registered until you remove it. Without the handler, the sign-in still completes in the Hub profile and the browser prompt can open the default app window, which you can close. Importing settings from the original client stays manual: choose **More → Import settings from original…** for the profile, as described under **Reuse existing profiles**.
 

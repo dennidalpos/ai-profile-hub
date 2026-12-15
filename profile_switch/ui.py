@@ -9,7 +9,7 @@ from threading import Event
 
 from PySide6.QtCore import QEvent, QItemSelectionModel, QSortFilterProxyModel, QThreadPool, QTimer, Qt
 from PySide6.QtGui import QAction, QIcon, QKeySequence
-from PySide6.QtWidgets import (QApplication, QButtonGroup, QComboBox, QDialog, QFileDialog, QFrame, QHBoxLayout, QHeaderView, QLineEdit, QMainWindow, QMenu, QMessageBox,
+from PySide6.QtWidgets import (QApplication, QButtonGroup, QComboBox, QDialog, QFileDialog, QFrame, QHBoxLayout, QHeaderView, QInputDialog, QLineEdit, QMainWindow, QMenu, QMessageBox,
     QPushButton, QScrollArea, QSizePolicy, QSplitter, QStackedWidget, QTableView, QVBoxLayout, QWidget)
 
 from .app import ERRORS
@@ -26,6 +26,8 @@ from .transfer import EXPORT, IMPORT, TransferCancelled, format_size
 STARTUP_DELAY_MS = 2500
 READY_MESSAGE = "Select a profile to open it. Account identity is verified in the client."
 APP_ICON = Path(__file__).with_name("assets") / "app-icon.svg"
+# Products whose link handler this Hub registered when it opened; removed again when it closes (or after a crash).
+LINK_HANDLERS_SETTING = "link-handlers-created"
 from .ui_editor import ProfileEditor
 from .ui_transfer import TransferDialog, TransferProgressDialog
 from .ui_widgets import DetailRow, ProfileFilter, announce, button, label, section, set_badge, status_badge
@@ -737,10 +739,7 @@ class Launcher(QMainWindow):
             created = armed = False
             try:
                 created = claude_links.ensure_handler()
-                if self.claude_relay is None:
-                    self.claude_relay = ClaudeSignInRelay(server_name(), self.store.root / "locks" / "claude-link.lock",
-                                                        self.forward_claude_return)
-                armed = self.claude_relay.arm(results[0].profile_id,
+                armed = self.link_relay("claude").arm(results[0].profile_id,
                                               claude_links.unregister_handler if created else None)
                 if armed and not handler_selected():
                     claude_links.open_default_apps()
@@ -761,11 +760,7 @@ class Launcher(QMainWindow):
                 profile = self.store.profile(results[0].profile_id)
                 if (profile.service, profile.mode) == ("chatgpt", "desktop"):
                     created = codex_links.ensure_handler()
-                    if self.codex_relay is None:
-                        self.codex_relay = codex_links.CodexSignInRelay(
-                            codex_links.server_name(), self.store.root / "locks" / "codex-link.lock",
-                            self.forward_codex_return)
-                    armed = self.codex_relay.arm(profile.id, codex_links.unregister_handler if created else None)
+                    armed = self.link_relay("codex").arm(profile.id, codex_links.unregister_handler if created else None)
                     if armed and not codex_links.handler_selected():
                         codex_links.open_default_apps()
             except ERRORS:
@@ -807,6 +802,89 @@ class Launcher(QMainWindow):
             self.mutate("Closing client processes…", lambda: self.service.close_client(profile),
                         lambda _closed: retry(), on_error=self.report_error)
 
+    def link_relay(self, key):
+        """The relay that receives Claude or Codex links for this window, created on first use."""
+        attribute = f"{key}_relay"
+        if getattr(self, attribute) is None:
+            if key == "claude":
+                relay = ClaudeSignInRelay(server_name(), self.store.root / "locks" / "claude-link.lock",
+                                          self.forward_claude_return, lambda link: self.route_link("claude", link))
+            else:
+                relay = codex_links.CodexSignInRelay(codex_links.server_name(), self.store.root / "locks" / "codex-link.lock",
+                                                     self.forward_codex_return, lambda link: self.route_link("codex", link))
+            setattr(self, attribute, relay)
+        return getattr(self, attribute)
+
+    def start_link_routing(self):
+        """Windows: while Hub is open, links that return from the browser reach the profile whose client is running.
+
+        Hub registers its Claude and Codex link handlers now and removes the ones it registered when it closes.
+        A handler that was already registered (for example with --register-claude-links) is kept.
+        """
+        created = {key for key in self.store.setting(LINK_HANDLERS_SETTING).split(",") if key}
+        for key, module in (("claude", claude_links), ("codex", codex_links)):
+            try:
+                if module.ensure_handler():
+                    created.add(key)
+                listening = self.link_relay(key).listen()
+            except ERRORS as error:
+                log_event(f"link-routing-failed {key} {type(error).__name__}")
+                listening = False
+            if not listening and key in created:
+                # Another Hub window receives the links, or the relay could not start.
+                drop_handler(module.unregister_handler)
+                created.discard(key)
+        self.store.save_setting(LINK_HANDLERS_SETTING, ",".join(sorted(created)))
+        if not handler_selected() or not codex_links.handler_selected():
+            self.statusBar().showMessage(
+                "To return sign-ins and connector authorizations to your profiles, choose AI Profile Hub Claude Links "
+                "and AI Profile Hub Codex Links in Windows Default apps.")
+        return created
+
+    def stop_link_routing(self):
+        """Remove the link handlers this Hub registered when it opened."""
+        try:
+            created = {key for key in self.store.setting(LINK_HANDLERS_SETTING).split(",") if key}
+        except ERRORS:
+            return
+        for key, module in (("claude", claude_links), ("codex", codex_links)):
+            if key in created:
+                drop_handler(module.unregister_handler)
+        try:
+            self.store.save_setting(LINK_HANDLERS_SETTING, "")
+        except ERRORS:
+            pass
+
+    def route_link(self, key, link):
+        """Deliver a link to the running desktop profile of its product; False when none is running."""
+        service = {"claude": "claude", "codex": "chatgpt"}[key]
+        profiles = [p for p in self.store.profiles() if (p.service, p.mode) == (service, "desktop")]
+        running = self.service.running_profiles(profiles) if profiles else set()
+        targets = [p for p in profiles if p.id in running]
+        if not targets:
+            return False
+        QTimer.singleShot(0, self, lambda: self.deliver_link(key, targets, link))
+        return True
+
+    def deliver_link(self, key, targets, link):
+        target = targets[0]
+        if len(targets) > 1:
+            names = [profile.name for profile in targets]
+            label = TARGETS[target.service][target.mode].label
+            name, chosen = QInputDialog.getItem(
+                self, "Open link in a profile",
+                f"More than one {label} profile is running. Choose the profile that started this sign-in or "
+                "connection; the link carries its authorization.", names, 0, False)
+            if not chosen:
+                self.statusBar().showMessage("The link was not opened in any profile.")
+                return
+            target = targets[names.index(name)]
+        forward = self.forward_claude_return if key == "claude" else self.forward_codex_return
+        try:
+            forward(target.id, link)
+        except ERRORS:
+            pass  # forward already reported it in the status bar
+
     def forward_codex_return(self, profile_id, link):
         try:
             codex_links.forward_profile_link(self.store, profile_id, link)
@@ -819,9 +897,9 @@ class Launcher(QMainWindow):
         try:
             forward_profile_link(self.store, profile_id, link)
         except ERRORS:
-            self.statusBar().showMessage("Could not send the Google return to Claude Desktop. Start Sign in again.")
+            self.statusBar().showMessage("Could not send the Claude link to the selected profile. Start Sign in again.")
             raise
-        self.statusBar().showMessage("Google return sent to the selected Claude Desktop profile. Verify the account in Claude.")
+        self.statusBar().showMessage("Claude link sent to the selected Claude Desktop profile. Verify the account in Claude.")
 
     def retry_failed(self):
         profiles = [p for p in self.store.profiles() if p.id in self.last_failed]
@@ -1100,6 +1178,8 @@ class Launcher(QMainWindow):
                 self.claude_relay.close()
             if self.codex_relay:
                 self.codex_relay.close()
+            if sys.platform == "win32":
+                self.stop_link_routing()
             self.discovery_timer.stop()
             self.discovery.clear()
             self.jobs.clear()
@@ -1135,6 +1215,7 @@ def run(smoke_test=False):
             codex_links.refresh_handler_command()
         except OSError as error:
             log_event(f"handler-path-update-failed {type(error).__name__} winerror={getattr(error, 'winerror', None)}")
+        window.start_link_routing()
     window.show()
     if smoke_test:
         QTimer.singleShot(500, window.close)

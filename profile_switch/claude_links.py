@@ -174,7 +174,14 @@ def server_name():
 
 
 class ClaudeSignInRelay:
-    def __init__(self, name, lock_path, forward):
+    """Receives the links Hub's handler forwards while Hub is open.
+
+    A sign-in started from Hub holds a short ticket: its return goes to that profile. Any other link goes to
+    `route(link)`, which returns True when Hub delivered it (to the profile whose client is running) and False
+    to let the handler open the client's default instance. Without `route` only a ticket is honoured.
+    """
+
+    def __init__(self, name, lock_path, forward, route=None):
         self.server = QLocalServer()
         self.server.setSocketOptions(QLocalServer.SocketOption.UserAccessOption)
         self.server.newConnection.connect(self.deliver)
@@ -182,30 +189,69 @@ class ClaudeSignInRelay:
         self.lock_path = lock_path
         self.lock = ExitStack()
         self.forward = forward
+        self.route = route
+        self.persistent = False
         self.pending = None
         self.cleanup = None
         self.timer = QTimer(self.server)
         self.timer.setSingleShot(True)
-        self.timer.timeout.connect(self.close)
+        self.timer.timeout.connect(self.expire)
 
     def accepts(self, link):
+        """True for a link this relay may deliver anywhere; raises ValueError for a malformed one."""
+        parse_claude_link(link)
+        return True
+
+    def ticket_accepts(self, link):
+        """True for the link that completes a pending sign-in: the Google return."""
         return is_google_return(parse_claude_link(link))
+
+    def start(self):
+        if self.server.isListening():
+            return True
+        try:
+            self.lock.enter_context(profile_lock(self.lock_path))
+        except OSError:
+            return False
+        if not self.server.listen(self.name):
+            self.lock.close()
+            return False
+        return True
+
+    def listen(self):
+        """Keep receiving links until close(); False when another Hub already receives them."""
+        if not self.start():
+            return False
+        self.persistent = True
+        log_event("link-routing-started")
+        return True
 
     def arm(self, profile_id, cleanup=None):
         # A failed arm leaves the cleanup to the caller, which removes what it just created.
-        if not self.server.isListening():
-            try:
-                self.lock.enter_context(profile_lock(self.lock_path))
-            except OSError:
-                return False
-            if not self.server.listen(self.name):
-                self.lock.close()
-                return False
+        if not self.start():
+            return False
         self.cleanup = self.cleanup or cleanup
         self.pending = (profile_id, monotonic() + SIGN_IN_SECONDS)
         self.timer.start(SIGN_IN_SECONDS * 1000)
         log_event("sign-in-armed")
         return True
+
+    def expire(self):
+        """End the pending sign-in; a relay that only served it stops listening."""
+        if self.persistent:
+            self.end_sign_in()
+        else:
+            self.close()
+
+    def end_sign_in(self):
+        self.pending = None
+        self.timer.stop()
+        cleanup, self.cleanup = self.cleanup, None
+        if cleanup:
+            try:
+                cleanup()
+            except OSError as error:
+                log_event(f"handler-cleanup-failed {type(error).__name__} winerror={getattr(error, 'winerror', None)}")
 
     def deliver(self):
         while self.server.hasPendingConnections():
@@ -224,12 +270,16 @@ class ClaudeSignInRelay:
         try:
             link = bytes(socket.readLine(MAX_LINK_BYTES + 2)).rstrip(b"\n").decode("utf-8")
             if self.accepts(link):
-                ticket = self.pending
-                self.close()
                 result = b"fallback"
-                if ticket and monotonic() < ticket[1]:
-                    self.forward(ticket[0], link)
-                    log_event("profile-dispatched")
+                ticket = self.pending if self.ticket_accepts(link) else None
+                if ticket:
+                    self.expire()
+                    if monotonic() < ticket[1]:
+                        self.forward(ticket[0], link)
+                        log_event("profile-dispatched")
+                        result = b"routed"
+                if result != b"routed" and self.persistent and self.route is not None and self.route(link):
+                    log_event("running-profile-dispatched")
                     result = b"routed"
         except (OSError, ValueError, sqlite3.Error, subprocess.SubprocessError) as error:
             log_event(f"profile-failed {type(error).__name__} winerror={getattr(error, 'winerror', None)}")
@@ -238,16 +288,10 @@ class ClaudeSignInRelay:
         socket.flush()
 
     def close(self):
-        self.pending = None
-        self.timer.stop()
+        self.persistent = False
         self.server.close()
         self.lock.close()
-        cleanup, self.cleanup = self.cleanup, None
-        if cleanup:
-            try:
-                cleanup()
-            except OSError as error:
-                log_event(f"handler-cleanup-failed {type(error).__name__} winerror={getattr(error, 'winerror', None)}")
+        self.end_sign_in()
 
 
 def send_to_relay(name, link):
