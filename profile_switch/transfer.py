@@ -393,10 +393,47 @@ def merge_json(source, target, keys, conflicts):
     return changed
 
 
+TOML_HEADER = re.compile(r"^\s*\[\[?\s*([^\[\]]+?)\s*\]\]?\s*(?:#.*)?$")
+
+
+def toml_string_state(line, quote=None):
+    """The multi-line string delimiter still open at the end of `line` ('\"\"\"', "'''" or None)."""
+    index = 0
+    while index < len(line):
+        char = line[index]
+        if quote:
+            if char == "\\" and quote == '"""':
+                index += 2
+                continue
+            run = len(line[index:]) - len(line[index:].lstrip(quote[0]))
+            if run >= 3:  # up to two quotes before the delimiter belong to the string
+                quote, index = None, index + min(run, 5)
+                continue
+            index += max(run, 1)
+            continue
+        if char == "#":
+            break
+        if char in "\"'":
+            if line.startswith(char * 3, index):
+                quote, index = char * 3, index + 3
+                continue
+            index += 1
+            while index < len(line) and line[index] != char:
+                index += 2 if char == '"' and line[index] == "\\" else 1
+        index += 1
+    return quote
+
+
 def toml_sections(text):
     lines = text.splitlines()
-    header = re.compile(r"^\s*\[\[?\s*([^\[\]]+?)\s*\]\]?\s*(?:#.*)?$")
-    starts = [index for index, line in enumerate(lines) if header.match(line)]
+    header = TOML_HEADER
+    starts, quote = [], None
+    for index, line in enumerate(lines):
+        # A line such as [x] inside a multi-line string is text, not a table header.
+        if quote is None and header.match(line):
+            starts.append(index)
+        else:
+            quote = toml_string_state(line, quote)
     preamble = lines[:starts[0]] if starts else lines
     sections = []
     for number, start in enumerate(starts):

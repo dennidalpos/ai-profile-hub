@@ -326,6 +326,26 @@ def test_toml_merge_leaves_a_table_the_target_already_defines():
     assert (merged, changed) == (target, False)
 
 
+def test_toml_merge_ignores_table_like_lines_inside_multi_line_strings():
+    source = ('model = "a"\nprompt = """\n[not.a.table]\nkey = 1\n"""\nliteral = \'\'\'\n[[also.not]]\n\'\'\'\n'
+              'quoted = """two "" quotes [x] """\n\n[mcp_servers.x]\ncommand = "y"\n')
+    target = 'note = """\n[mcp_servers.y]\n"""\n\n[mcp_servers.z]\ncommand = "z"\n'
+    merged, changed = transfer.merge_toml(source, target)
+    data = tomllib.loads(merged)
+    assert changed and data["prompt"] == "[not.a.table]\nkey = 1\n" and data["literal"] == "[[also.not]]\n"
+    assert data["note"] == "[mcp_servers.y]\n" and set(data["mcp_servers"]) == {"x", "z"}
+    assert data["model"] == "a" and data["quoted"] == 'two "" quotes [x] '
+
+
+@pytest.mark.parametrize(("line", "state"), [
+    ('a = """', '"""'), ('a = """x"""', None), ("a = '''", "'''"), ('a = "\\"""" # """', None),
+    ("a = 'x\\' # '''", None), ('x\\"""', '"""'), ('end""""', None), ('a = 1 # """', None),
+])
+def test_toml_string_state_tracks_multi_line_delimiters(line, state):
+    opened = '"""' if line.startswith(("x", "end")) else None
+    assert transfer.toml_string_state(line, opened) == state
+
+
 def test_a_failed_file_copy_leaves_no_temporary_file(tmp_path):
     source, target = tmp_path / "a" / "notes.md", tmp_path / "b" / "notes.md"
     write(source, "text")
