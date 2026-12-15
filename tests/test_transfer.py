@@ -346,6 +346,13 @@ def test_toml_string_state_tracks_multi_line_delimiters(line, state):
     assert transfer.toml_string_state(line, opened) == state
 
 
+def test_a_failed_atomic_write_leaves_no_temporary_file(tmp_path):
+    target = tmp_path / "config.toml"
+    with patch.object(transfer.os, "replace", side_effect=OSError("locked")), pytest.raises(OSError, match="locked"):
+        transfer.write_atomic(target, "x = 1\n", transfer.Backup(tmp_path / "backup"))
+    assert list(tmp_path.iterdir()) == []
+
+
 def test_a_failed_file_copy_leaves_no_temporary_file(tmp_path):
     source, target = tmp_path / "a" / "notes.md", tmp_path / "b" / "notes.md"
     write(source, "text")
