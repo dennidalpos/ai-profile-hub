@@ -40,12 +40,20 @@ def profile_arguments(profile_id):
     return ["--launch", profile_id]
 
 
+def desktop_string(value):
+    """Escape a value of type string in a .desktop file (backslash, newline, tab, carriage return)."""
+    return (value.replace("\\", "\\\\").replace("\n", "\\n").replace("\t", "\\t").replace("\r", "\\r"))
+
+
 def exec_escape(part):
-    """Escape one argument for a quoted Exec= value of a .desktop file."""
-    escaped = part.replace(chr(92), chr(92) * 2)
-    for special in ('"', "$", "`"):
-        escaped = escaped.replace(special, chr(92) + special)
-    return escaped.replace("%", "%%")
+    """Escape one argument for a quoted Exec= value of a .desktop file.
+
+    The Desktop Entry specification applies the string escapes before the quoting rules, so a quoted
+    argument is escaped for quoting first and then as a string: a literal backslash becomes four of them
+    and a dollar sign becomes two backslashes and the sign. A percent sign is doubled for field codes.
+    """
+    quoted = "".join("\\" + char if char in '"`$\\' else char for char in part)
+    return desktop_string(quoted).replace("%", "%%")
 
 
 def _unique(path):
@@ -84,7 +92,7 @@ def create_shortcut(title, arguments=(), directory=None, command=None):
         path = _unique(directory / f"{name}.desktop")
         exec_line = " ".join('"' + exec_escape(part) + '"' for part in argv)
         path.write_text("[Desktop Entry]\nType=Application\nVersion=1.0\n"
-                        f"Name={title.replace(chr(10), ' ')}\nExec={exec_line}\nTerminal=false\nCategories=Utility;\n",
+                        f"Name={desktop_string(' '.join(title.splitlines()))}\nExec={exec_line}\nTerminal=false\nCategories=Utility;\n",
                         encoding="utf-8")
         path.chmod(0o755)
     return path

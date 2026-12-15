@@ -33,7 +33,9 @@ def test_desktop_directory_prefers_the_system_answer_and_falls_back_to_home(tmp_
 
 
 def test_desktop_entry_escapes_arguments_and_never_overwrites(tmp_path):
-    assert shortcuts.exec_escape('a"b$c`d\\e%f') == 'a\\"b\\$c\\`d\\\\e%%f'
+    # Quoting rules first, then the string escape: \ becomes four backslashes and $ becomes \\$.
+    assert shortcuts.exec_escape('a"b$c`d\\e%f') == 'a\\\\"b\\\\$c\\\\`d\\\\\\\\e%%f'
+    assert shortcuts.exec_escape("line\nnext\ttab") == "line\\nnext\\ttab"
     assert shortcuts.profile_arguments("x") == ["--launch", "x"]
     with patch.object(shortcuts.sys, "platform", "linux"):
         first = shortcuts.create_shortcut("Work", ["--launch", "id"], tmp_path, ["/opt/hub app"])
@@ -41,6 +43,23 @@ def test_desktop_entry_escapes_arguments_and_never_overwrites(tmp_path):
     assert first.name == "Work.desktop" and second.name == "Work (2).desktop"
     text = first.read_text(encoding="utf-8")
     assert 'Exec="/opt/hub app" "--launch" "id"' in text and "Terminal=false" in text
+
+
+def parse_desktop_exec(value):
+    """Decode an Exec= value as the Desktop Entry spec does: string escapes, then quoted arguments."""
+    import re
+    value = re.sub(r"\\(.)", lambda m: {"s": " ", "n": "\n", "t": "\t", "r": "\r"}.get(m[1], m[1]), value)
+    arguments = re.findall(r'"((?:[^"\\]|\\.)*)"', value)
+    return [re.sub(r'\\(["`$\\])', r"\1", argument).replace("%%", "%") for argument in arguments]
+
+
+def test_desktop_entry_round_trips_special_characters(tmp_path):
+    argv = ["/opt/My $HOME `app`\\bin/hub", "--launch", 'id "quoted" 100%', "two\nlines"]
+    with patch.object(shortcuts.sys, "platform", "linux"):
+        path = shortcuts.create_shortcut("Back\\slash\nTitle", argv[1:], tmp_path, argv[:1])
+    lines = dict(line.split("=", 1) for line in path.read_text(encoding="utf-8").splitlines()[1:])
+    assert parse_desktop_exec(lines["Exec"]) == argv
+    assert lines["Name"] == "Back\\\\slash Title"
 
 
 def test_macos_shortcut_is_an_executable_script(tmp_path):

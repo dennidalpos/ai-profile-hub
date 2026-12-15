@@ -31,8 +31,9 @@ ours() {
   [ -f "$1" ] && grep -qx "$MARKER" "$1"
 }
 
+# Quoting rules first, then the string escape of the Desktop Entry spec: a literal \ becomes \\\\ and $ becomes \\$.
 exec_escape() {
-  printf '%s' "$1" | sed -e 's/[\\"`$]/\\&/g' -e 's/%/%%/g'
+  printf '%s' "$1" | sed -e 's/[\\"`$]/\\&/g' -e 's/\\/\\\\/g' -e 's/%/%%/g'
 }
 
 write_entry() {
