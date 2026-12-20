@@ -3,6 +3,8 @@
 import argparse
 import json
 from pathlib import Path
+import shutil
+import subprocess
 import sys
 from time import monotonic
 from unittest.mock import patch
@@ -63,7 +65,15 @@ def run_variant(name, output):
         font = QFont(app.font())
         font.setPointSizeF(font_points)
         app.setFont(font)
-    store = Store(Path('dist/visual-fixture') / uuid4().hex)
+    # A fresh folder per run: a fixture left by an earlier run can keep an ACL that denies access to its parent.
+    fixture = Path('dist') / f'visual-fixture-{uuid4().hex}'
+    try:
+        capture_variant(name, output, theme, suffix, font_points, overview, details, Store(fixture))
+    finally:
+        shutil.rmtree(fixture, ignore_errors=True)
+
+
+def capture_variant(name, output, theme, suffix, font_points, overview, details, store):
     store.save_setting('theme', theme)
     service = ProfileService(store)
     demo_running = lambda profiles: {p.id for p in profiles if p.name in ('Claude Work', 'Codex Personal')}
@@ -151,12 +161,17 @@ def main():
     names = args.variant or ['dark']
     if 'all' in names:
         names = list(VARIANTS)
+    names = list(dict.fromkeys(names))
+    if len(names) > 1:
+        # In one QApplication only the first variant keeps the screen's device pixel ratio; later windows were
+        # grabbed at ratio 1. Each variant therefore runs in its own process.
+        for name in names:
+            subprocess.run([sys.executable, str(Path(__file__).resolve()), '--variant', name,
+                            '--output', str(args.output)], check=True)
+        return
     app = QApplication([])
     app.setStyle('Fusion')
-    default_font = QFont(app.font())
-    for name in names:
-        app.setFont(default_font)
-        run_variant(name, args.output)
+    run_variant(names[0], args.output)
 
 
 if __name__ == '__main__':
