@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Changed
+- Claude Desktop, the ChatGPT desktop app, Antigravity App and Antigravity IDE are no longer marked experimental: the badge, the `· experimental` suffix and the editor note are gone. The Antigravity CLI (`agy`) keeps the marker because Antigravity can reuse a Google sign-in from the operating system's keyring.
+- REFERENCE.md explains that since Claude Code 2.1.347 a Hub Claude profile no longer reads the global `~/.claude/CLAUDE.md`, and how to copy or import it.
+
 ### Added
 - `setup.cmd` and `setup.sh` also build installers in `setups/installers/`, each with a desktop shortcut: a per-user Inno Setup installer on Windows (Start menu shortcut and uninstaller, no administrator rights), a `.pkg` for `/Applications` on macOS, and on Linux a `tar.gz` with a per-user `install.sh`, a `.deb` for `/opt` and an AppImage (`--install` adds the menu entry and desktop link). A missing installer tool stops the build before compiling; `--no-installer` builds only the package. `python scripts/package_installers.py fetch-appimage-tools` downloads the pinned appimagetool 1.9.1 and runtime 20251108 and checks their SHA-256. The release-candidate workflow keeps the installers with their checksums and provenance.
 

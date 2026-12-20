@@ -16,7 +16,7 @@ The bundled Qt 6.12.1 runtime sets the desktop baseline below. Download a packag
 
 [Qt 6.12 platform requirements](https://doc.qt.io/qt-6.12/supported-platforms.html) · [Hub verification details](docs/verification.md)
 
-If Windows Defender or SmartScreen interrupts the EXE, see [Windows Defender and SmartScreen](#windows-defender-and-smartscreen). On Windows, run `winver` to see your Windows version and build. See **Settings → System → About → System type** for your processor type. Anthropic lists Windows 10 or later for Claude Desktop. Sign-in and account isolation in Hub-launched desktop instances are experimental on all systems. [Claude Desktop requirements](https://support.claude.com/en/articles/10065433-install-claude-desktop)
+If Windows Defender or SmartScreen interrupts the EXE, see [Windows Defender and SmartScreen](#windows-defender-and-smartscreen). On Windows, run `winver` to see your Windows version and build. See **Settings → System → About → System type** for your processor type. Anthropic lists Windows 10 or later for Claude Desktop. Hub starts each desktop client on the profile's own data folder; verify the signed-in account in each client window. [Claude Desktop requirements](https://support.claude.com/en/articles/10065433-install-claude-desktop)
 
 ## Quick start
 
@@ -91,7 +91,7 @@ To open several profiles, hold Ctrl (Command on macOS) while selecting rows and 
 ![The profile details with status badges, shortened paths with Copy buttons and the Sign in, Edit, Remove and More actions. Claude Work is selected.](docs/screenshots/profile-details-dark.png)
 
 - Search by profile, product or client name. Combine the product filter with the client type filter (**Web**, **Terminal**, **Desktop**). **Clear filters** returns to the complete list.
-- Select a profile to see its status badges (availability, **Experimental** for experimental clients and **Managed**), product, client, session folder, working directory and executable. Long paths are shortened in the middle; hover for the full path or choose **Copy**. In a compact window, choose **Details**. After installing a client or changing its path, choose **More → Refresh detection** in the details to check again without waiting for the 30-second cache to expire.
+- Select a profile to see its status badges (availability, **Experimental** for the Antigravity CLI and **Managed**), product, client, session folder, working directory and executable. Long paths are shortened in the middle; hover for the full path or choose **Copy**. In a compact window, choose **Details**. After installing a client or changing its path, choose **More → Refresh detection** in the details to check again without waiting for the 30-second cache to expire.
 - Use **Edit** in the profile details to change the name or paths. Create a new profile to use a different product or client. If a path fails validation, Hub opens **Advanced settings** and focuses the field to correct.
 - Close the associated windows or terminal before choosing **Remove**. The confirmation describes the local data removed. Your online account stays active.
 - Use **Settings → Choose Chrome or Chromium…** to set a browser executable. **Use auto-detection** clears the override, checks for Chrome or Chromium immediately, and shows the result next to **Browser**.
@@ -118,16 +118,18 @@ For the ChatGPT desktop app, Antigravity App and Antigravity IDE, create a profi
 
 | Product | Web | Locally installed clients |
 | --- | --- | --- |
-| Claude Code | Claude Code on the web, Claude on the web | Claude Code CLI (`claude`), Claude Desktop † |
-| Codex | Codex on the web, ChatGPT on the web | Codex CLI (`codex`), ChatGPT desktop app † |
-| Antigravity / Gemini | Gemini on the web | Gemini CLI (`gemini`), Antigravity CLI (`agy`) †, Antigravity IDE †, Antigravity App † |
+| Claude Code | Claude Code on the web, Claude on the web | Claude Code CLI (`claude`), Claude Desktop ‡ |
+| Codex | Codex on the web, ChatGPT on the web | Codex CLI (`codex`), ChatGPT desktop app ‡ |
+| Antigravity / Gemini | Gemini on the web | Gemini CLI (`gemini`), Antigravity CLI (`agy`) †, Antigravity IDE ‡, Antigravity App ‡ |
 
-† Experimental. Availability varies by operating system and provider. Desktop apps can ignore the profile directory, reuse a running instance or route sign-in through the operating system. Verify the account in each client window. [ChatGPT desktop app](https://learn.chatgpt.com/docs/app) · [Community Codex desktop workaround](https://github.com/phoem/Codex-Profile-Launcher) · [Antigravity download](https://antigravity.google/download) · [Antigravity IDE forum](https://discuss.ai.google.dev/t/how-do-user-data-dir-and-profile-work/137054)
+† Experimental. Antigravity can reuse a sign-in from the operating system's keyring, so two `agy` profiles may open under the same account.
+
+‡ Desktop app, started with the profile's own data folder. Availability varies by operating system and provider. A provider update can change where the app stores data, reuse a running instance or route sign-in through the operating system, so verify the account in each client window. Antigravity normally shares its Google sign-in across its local clients through the keyring. [ChatGPT desktop app](https://learn.chatgpt.com/docs/app) · [Community Codex desktop workaround](https://github.com/phoem/Codex-Profile-Launcher) · [Antigravity download](https://antigravity.google/download) · [Antigravity IDE forum](https://discuss.ai.google.dev/t/how-do-user-data-dir-and-profile-work/137054)
 
 ### Profile data
 
 - The browser receives a separate `--user-data-dir` for each profile. [Chromium documentation](https://chromium.googlesource.com/chromium/src/+/HEAD/docs/user_data_dir.md)
-- Claude Code receives `CLAUDE_CONFIG_DIR`. Anthropic documents this setting for signing in with different accounts. [Claude Code authentication](https://code.claude.com/docs/en/authentication)
+- Claude Code receives `CLAUDE_CONFIG_DIR`. Anthropic documents this setting for signing in with different accounts. Since Claude Code 2.1.347 a profile no longer reads your global `~/.claude/CLAUDE.md`; copy it with **Settings and CLAUDE.md** in [Reuse existing profiles](#reuse-existing-profiles), or add `@~/.claude/CLAUDE.md` to the profile's own `CLAUDE.md` to keep following it. [Claude Code authentication](https://code.claude.com/docs/en/authentication)
 - Codex receives `CODEX_HOME` and `CODEX_SQLITE_HOME`. The profile's `file` setting stores credentials in `auth.json`. Organization-managed authentication rules take precedence. [Codex configuration](https://learn.chatgpt.com/docs/config-file/config-advanced) · [Credential storage](https://learn.chatgpt.com/docs/auth)
 - Claude and Codex launches are refused while an inherited gateway or cloud-routing override such as `ANTHROPIC_BASE_URL`, `CLAUDE_CODE_USE_BEDROCK`, `CLAUDE_CODE_USE_VERTEX`, `CLAUDE_CODE_USE_FOUNDRY` or `OPENAI_BASE_URL` is set, because the client would not use the profile's own account. The message names the variable without showing its value; restart Hub without it.
 - Local Google clients receive a dedicated process home, `GEMINI_CLI_HOME` and Cloud SDK directory. Inherited credential selectors are removed. An inherited Google gateway or custom-header override blocks launch with an explanation; ask your administrator to resolve managed configurations. System settings pointers remain available to the client. Google documents `~/.gemini/antigravity-cli/settings.json` and migration from Gemini CLI. Full `agy` authentication isolation still requires verification, including its shared keyring. See the [versioned authentication audit and limits](docs/google-authentication.md). [Gemini CLI](https://github.com/google-gemini/gemini-cli/blob/v0.68.0/docs/cli/enterprise.md) · [Antigravity CLI settings](https://antigravity.google/docs/cli/using/) · [Google migration guide](https://antigravity.google/docs/cli/gcli-migration)
@@ -150,7 +152,7 @@ Windows does not let an application choose itself as the default. Assign the `CL
 
 ### Google sign-in for Claude Desktop on Windows
 
-The experimental link handler is opt-in. To register it once, run `./ai-profile-hub.exe --register-claude-links` in PowerShell. In the Windows Default apps page that opens, assign the `CLAUDE` link type to **AI Profile Hub Claude Links**. After registration, open the EXE normally, including after moving or updating it. Hub updates its own registered path at startup and Windows retains your default-app choice.
+The permanent link handler is opt-in. To register it once, run `./ai-profile-hub.exe --register-claude-links` in PowerShell. In the Windows Default apps page that opens, assign the `CLAUDE` link type to **AI Profile Hub Claude Links**. After registration, open the EXE normally, including after moving or updating it. Hub updates its own registered path at startup and Windows retains your default-app choice.
 
 Select one Claude Desktop profile and choose **Sign in**. Keep Hub open, choose **Continue with Google** in Claude, then allow Chrome to open the link. Hub routes the next Google return to the selected profile for up to five minutes. Closing Hub or using the route ends the handoff. Other Claude links follow the rules under **Browser returns and connector authorizations on Windows**. Windows keeps your link-handler choice until you select Claude again under **Settings → Apps → Default apps**.
 

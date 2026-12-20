@@ -128,7 +128,7 @@ class ProfileEditor(QWidget):
         self.local.setVisible(target.kind != "web" and self.advanced.isChecked())
         self.hint.setText("Opens in a dedicated Chrome or Chromium session. Sign in on the website." if target.kind == "web" else
                           "Opens the installed client in a terminal with its own profile settings." if target.kind == "cli" else
-                          "Experimental desktop isolation. For sign-in, quit other instances first and verify the account in the client.")
+                          "Opens the installed desktop client with its own data folder. For sign-in, quit other instances first and verify the account in the client.")
 
     def save(self):
         if self.launcher.busy:

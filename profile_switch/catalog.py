@@ -25,20 +25,20 @@ TARGETS = {
         "web": Target("Claude Code on the web", "web"),
         "chat": Target("Claude on the web", "web"),
         "cli": Target("Claude Code CLI", "cli"),
-        "desktop": Target("Claude Desktop", "desktop", True),
+        "desktop": Target("Claude Desktop", "desktop"),
     },
     "chatgpt": {
         "web": Target("Codex on the web", "web"),
         "chat": Target("ChatGPT on the web", "web"),
         "cli": Target("Codex CLI", "cli"),
-        "desktop": Target("ChatGPT desktop app", "desktop", True),
+        "desktop": Target("ChatGPT desktop app", "desktop"),
     },
     "gemini": {
         "web": Target("Gemini on the web", "web"),
         "cli": Target("Antigravity CLI (agy)", "cli", True),
         "gemini-cli": Target("Gemini CLI", "cli"),
-        "ide": Target("Antigravity IDE", "desktop", True),
-        "desktop": Target("Antigravity App", "desktop", True),
+        "ide": Target("Antigravity IDE", "desktop"),
+        "desktop": Target("Antigravity App", "desktop"),
     },
 }
 URLS = {

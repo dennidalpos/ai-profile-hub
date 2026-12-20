@@ -417,14 +417,14 @@ def test_badge_tone_follows_client_availability(window, qtbot):
 
 
 def test_experimental_badge_only_for_experimental_clients(window, qtbot):
-    window.store.save("chatgpt", "Desktop", "desktop")
+    for service, mode in (("claude", "desktop"), ("chatgpt", "desktop"), ("gemini", "desktop"), ("gemini", "ide")):
+        window.store.save(service, f"{service} {mode}", mode)
+    window.store.save("gemini", "Antigravity CLI", "cli")
     window.refresh()
-    desktop = next(p for p in window.model.profiles if p.mode == "desktop")
-    cli = next(p for p in window.model.profiles if p.mode == "cli")
-    window.select_id(desktop.id)
-    assert not window.detail_experimental.isHidden()
-    window.select_id(cli.id)
-    assert window.detail_experimental.isHidden()
+    for profile in window.model.profiles:
+        window.select_id(profile.id)
+        experimental = (profile.service, profile.mode) == ("gemini", "cli")
+        assert window.detail_experimental.isHidden() is not experimental, (profile.service, profile.mode)
 
 
 def test_more_menu_actions_track_the_selection(window, qtbot):

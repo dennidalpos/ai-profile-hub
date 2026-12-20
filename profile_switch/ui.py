@@ -408,7 +408,7 @@ class Launcher(QMainWindow):
         for widget in (links_heading, links_note, self.restore_links_button):
             widget.setVisible(sys.platform == "win32")
         layout.addStretch()
-        layout.addWidget(label("Profiles store settings for one client each. Desktop isolation is experimental; verify the account in each client.", muted=True))
+        layout.addWidget(label("Profiles store settings for one client each. Desktop clients run on their own data folder; verify the account in each client.", muted=True))
         self.pages.addWidget(self.settings_page)
         saved = self.store.browser()
         self.set_browser_details(f"Manual selection · {saved.name}" if saved else

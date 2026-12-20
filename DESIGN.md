@@ -99,7 +99,7 @@ Accents identify primary actions and focus borders. Primary button text uses the
 
 ### Neutral
 
-Canvas colors cover the workspace and alternate base; surface colors cover the rail, inspector, controls and table. Text colors carry content, muted colors carry secondary labels and placeholders, and border colors delineate surfaces. Buttons use a stronger outline than surrounding panels. Disabled buttons use muted text and a muted outline on the canvas. Feedback includes words rather than relying on color. Status badges add a tone on top of the text: success (green) for an available client or found browser, warning (amber) for checking and experimental clients, danger (red) for unavailable or failed checks, info (blue) for the managed source, and neutral for not yet checked. Each tone uses a tinted background, a matching border and text that meets AA contrast in both palettes. The destructive Remove action uses the danger text and border colors.
+Canvas colors cover the workspace and alternate base; surface colors cover the rail, inspector, controls and table. Text colors carry content, muted colors carry secondary labels and placeholders, and border colors delineate surfaces. Buttons use a stronger outline than surrounding panels. Disabled buttons use muted text and a muted outline on the canvas. Feedback includes words rather than relying on color. Status badges add a tone on top of the text: success (green) for an available client or found browser, warning (amber) for checking and the experimental Antigravity CLI, danger (red) for unavailable or failed checks, info (blue) for the managed source, and neutral for not yet checked. Each tone uses a tinted background, a matching border and text that meets AA contrast in both palettes. The destructive Remove action uses the danger text and border colors.
 
 System mode follows Qt's color-scheme hint and responds to changes. The stored override selects the complete Light or Dark palette.
 
@@ -113,7 +113,7 @@ The initial window is 1220 × 760 logical pixels with a 760 × 560 minimum. A fi
 
 Profiles uses 16-pixel top/side margins, a 12-pixel bottom margin and 10-pixel vertical gaps. One header row holds the title, the muted subtitle and New profile, followed by search and two filters. The main area combines a sortable table and contextual inspector; count, contextual Clear filters and the open action sit below. Launch results occupy a scrollable region capped at 115 pixels.
 
-Rows are 34 pixels high. Initial column widths are 180, 120 and 170 pixels for Profile, Product and Client; the Status column appears only while a profile is running and the last section stretches and columns are resizable. The Client column shows the client name only; the tooltip adds the experimental marker. The splitter starts at 650/300 with a 280–350-pixel inspector. Inspector content has 16-pixel margins and 8-pixel gaps; actions stay in a fixed footer row.
+Rows are 34 pixels high. Initial column widths are 180, 120 and 170 pixels for Profile, Product and Client; the Status column appears only while a profile is running and the last section stretches and columns are resizable. The Client column shows the client name only; the tooltip adds the experimental marker for the Antigravity CLI. The splitter starts at 650/300 with a 280–350-pixel inspector. Inspector content has 16-pixel margins and 8-pixel gaps; actions stay in a fixed footer row.
 
 Below a window width of 1060 pixels, an explicit Details action opens a dedicated page with Back to profiles; the inline inspector is hidden. This is a desktop adaptation. Settings and editor margins are 32/28/32/24 pixels; settings gaps are 20 pixels and editor gaps are 16 pixels.
 
@@ -137,7 +137,7 @@ Search, combo boxes and editor fields share button geometry, the stronger contro
 
 ### Profile table and inspector
 
-The non-editable table supports sorting, extended row selection and double-click launch. Selected rows add a one-pixel accent line above and below the selection fill, so selection does not rely on the fill alone. Headers use muted text, canvas fill, 8/8-pixel padding and a bottom separator; cells use 4/8-pixel padding without a visible grid. The inspector shows the profile name, status badges (availability, Experimental when the client is experimental, Managed), and compact caption/value rows for product, client, session folder, working directory and executable. Long paths are shortened in the middle, keep the full text in a tooltip and have a Copy button; no nested text box or second scroll area is used.
+The non-editable table supports sorting, extended row selection and double-click launch. Selected rows add a one-pixel accent line above and below the selection fill, so selection does not rely on the fill alone. Headers use muted text, canvas fill, 8/8-pixel padding and a bottom separator; cells use 4/8-pixel padding without a visible grid. The inspector shows the profile name, status badges (availability, Experimental for the Antigravity CLI, Managed), and compact caption/value rows for product, client, session folder, working directory and executable. Long paths are shortened in the middle, keep the full text in a tooltip and have a Copy button; no nested text box or second scroll area is used.
 
 ### Empty states and feedback
 

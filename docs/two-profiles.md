@@ -42,7 +42,7 @@ For **Antigravity CLI (agy) · experimental**, save **Antigravity Work** and **A
 
 ![Dark New profile form for Antigravity Personal, with the experimental Antigravity CLI selected.](screenshots/new-antigravity-profile-dark.png)
 
-## Experimental desktop profiles
+## Desktop profiles
 
 Choose the same desktop client for both profiles. Hub offers **Claude Desktop**, **ChatGPT desktop app**, **Antigravity IDE** and **Antigravity App**. If another instance of that client is running, **Sign in** lists its process names and PIDs and offers to force close them after you confirm. On Windows, Hub also registers a temporary link handler so the browser return for Claude Desktop or Codex reaches the profile you are signing in. Assign the link types shown in Windows Default apps to it once; Hub removes the entry afterwards ([details](../REFERENCE.md#sign-in-return-for-codex-desktop-on-windows)). Select one profile and choose **Sign in**. Complete sign-in in the client window. Quit the client before repeating the process for the second profile. [Desktop client limitations](../REFERENCE.md#available-clients-and-limitations).
 
