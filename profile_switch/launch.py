@@ -191,6 +191,20 @@ def is_windows_package(path):
     return sys.platform == "win32" and "windowsapps" in (part.casefold() for part in path.parts)
 
 
+def winget_codex():
+    """Codex CLI from WinGet: a portable folder that keeps the release file name, so no `codex` command exists."""
+    local = os.environ.get("LOCALAPPDATA")
+    if not local:
+        return []
+    packages = Path(local) / "Microsoft/WinGet/Packages"
+    try:
+        # Only the two program names: the folder also holds codex-*.exe helpers.
+        return sorted(path for arch in ("x86_64", "aarch64")
+                      for path in packages.glob(f"OpenAI.Codex_*/codex-{arch}-pc-windows-msvc.exe"))
+    except OSError:
+        return []
+
+
 def binary_candidates(key):
     if key in CLI_NAMES:
         name = CLI_NAMES[key]
@@ -206,6 +220,8 @@ def binary_candidates(key):
                     yield Path(local) / "agy/bin/agy.exe"
             if roaming := os.environ.get("APPDATA"):
                 yield Path(roaming) / "npm" / f"{name}.cmd"
+            if key == ("chatgpt", "cli"):
+                yield from winget_codex()
         else:
             for parent in (home / ".local/bin", Path("/opt/homebrew/bin"), Path("/usr/local/bin")):
                 yield parent / name

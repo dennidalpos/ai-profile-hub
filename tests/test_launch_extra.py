@@ -349,3 +349,85 @@ def test_chatgpt_desktop_publishes_the_environment_only_for_the_windows_package(
         launch.start_chatgpt_desktop(plain)
     scope.assert_not_called()
     spawn.assert_called_once()
+
+
+# ---------------------------------------------------------------- Codex CLI installed by WinGet
+
+
+CODEX_CLI = Profile("synthetic", "chatgpt", "Work", "cli")
+
+
+def program(path):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(b"MZ")
+    path.chmod(0o755)  # executable() checks X_OK, which Linux enforces.
+    return path
+
+
+@pytest.fixture
+def winget(tmp_path, monkeypatch):
+    """A synthetic Windows user with no `codex` anywhere else; returns the WinGet packages folder."""
+    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / "local"))
+    monkeypatch.setenv("APPDATA", str(tmp_path / "roaming"))
+    monkeypatch.setattr(launch.sys, "platform", "win32")
+    monkeypatch.setattr(launch.Path, "home", lambda: tmp_path / "home")
+    monkeypatch.setattr(launch.shutil, "which", lambda name: None)
+    return tmp_path / "local" / "Microsoft" / "WinGet" / "Packages"
+
+
+@pytest.mark.parametrize("arch", ["x86_64", "aarch64"])
+def test_codex_cli_is_found_in_the_winget_package_folder_without_its_helpers(winget, arch):
+    package = winget / "OpenAI.Codex_Microsoft.Winget.Source_publisher"
+    for helper in ("codex-code-mode-host.exe", "codex-command-runner.exe", "codex-windows-sandbox-setup.exe",
+                   f"codex-command-runner-{arch}-pc-windows-msvc.exe"):
+        program(package / helper)
+    program(winget / "Other.Package_publisher" / f"codex-{arch}-pc-windows-msvc.exe")
+    with pytest.raises(OSError, match="Client not found"):
+        launch.find_binary(CODEX_CLI)
+    binary = program(package / f"codex-{arch}-pc-windows-msvc.exe")
+    assert launch.find_binary(CODEX_CLI) == binary
+    # The desktop app's process checks must know this terminal client despite its file name.
+    desktop = Profile("synthetic", "chatgpt", "Work", "desktop")
+    assert launch.os.path.normcase(str(binary.resolve())) in launch.cli_executables(desktop)
+
+
+def test_several_winget_codex_packages_have_a_fixed_order(winget):
+    name = "codex-x86_64-pc-windows-msvc.exe"
+    second = program(winget / "OpenAI.Codex_b" / name)
+    first = program(winget / "OpenAI.Codex_a" / name)
+    assert launch.winget_codex() == [first, second]
+    assert launch.find_binary(CODEX_CLI) == first
+
+
+def test_codex_elsewhere_keeps_priority_over_the_winget_folder(winget, tmp_path, monkeypatch):
+    packaged = program(winget / "OpenAI.Codex_a" / "codex-x86_64-pc-windows-msvc.exe")
+    for other in (tmp_path / "roaming" / "npm" / "codex.cmd",
+                  tmp_path / "local" / "Programs" / "OpenAI" / "Codex" / "bin" / "codex.exe",
+                  tmp_path / "home" / ".local" / "bin" / "codex.exe"):
+        program(other)
+        assert launch.find_binary(CODEX_CLI) == other
+    on_path = program(tmp_path / "path" / "codex.exe")
+    monkeypatch.setattr(launch.shutil, "which", lambda name: str(on_path))
+    assert launch.find_binary(CODEX_CLI) == on_path
+    assert list(launch.binary_candidates(("chatgpt", "cli")))[-1] == packaged
+
+
+@pytest.mark.parametrize("state", ["missing", "empty", "unreadable"])
+def test_an_unusable_winget_folder_reports_the_usual_client_not_found(winget, monkeypatch, state):
+    if state != "missing":
+        (winget / "OpenAI.Codex_a").mkdir(parents=True)
+    if state == "unreadable":
+        def denied(*_):
+            raise PermissionError("synthetic")
+        monkeypatch.setattr(launch.Path, "glob", denied)
+    with pytest.raises(OSError, match="Client not found. Install it"):
+        launch.find_binary(CODEX_CLI)
+
+
+def test_the_winget_codex_folder_serves_only_the_codex_cli_on_windows(winget, monkeypatch):
+    binary = program(winget / "OpenAI.Codex_a" / "codex-x86_64-pc-windows-msvc.exe")
+    for key in (("claude", "cli"), ("gemini", "cli"), ("gemini", "gemini-cli")):
+        assert binary not in list(launch.binary_candidates(key))
+    for system in ("linux", "darwin"):
+        monkeypatch.setattr(launch.sys, "platform", system)
+        assert binary not in list(launch.binary_candidates(("chatgpt", "cli")))
