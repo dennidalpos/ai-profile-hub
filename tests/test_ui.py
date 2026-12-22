@@ -903,7 +903,7 @@ def test_several_running_profiles_ask_which_one_gets_the_link(window, qtbot, mon
 def slow_check(window, qtbot, tmp_path, monkeypatch):
     """A window with the real Claude relay and one running profile, whose check waits for `release`."""
     monkeypatch.setattr(ui.claude_links, "data_root", lambda: tmp_path)
-    monkeypatch.setattr(ui, "server_name", lambda: "ai-profile-hub-test-" + tmp_path.name + uuid4().hex)
+    monkeypatch.setattr(ui, "server_name", lambda: "hub-test-" + uuid4().hex)  # macOS limits a socket path to 104 bytes.
     qtbot.waitUntil(lambda: not window.jobs)
     window.running_timer.stop()
     work = saved(window, "claude", "Work desktop", "desktop")
@@ -1010,7 +1010,7 @@ def test_closing_hub_during_the_check_fails_the_link(window, qtbot, slow_check, 
 @pytest.fixture
 def hubs(window, qtbot, tmp_path, monkeypatch):
     """Hub windows that share one store, one fake registry and the real relays under names of their own."""
-    names = {key: f"ai-profile-hub-test-{key}-{uuid4().hex}" for key in ("claude", "codex")}
+    names = {key: f"hub-test-{key}-{uuid4().hex}" for key in ("claude", "codex")}  # Short for macOS.
     case = SimpleNamespace(registry=set(), changes=[], logged=[], names=names, store=window.store, clients=[])
     monkeypatch.setattr(ui, "sys", SimpleNamespace(platform="win32", argv=[]))
     monkeypatch.setattr(ui.claude_links, "data_root", lambda: tmp_path)
