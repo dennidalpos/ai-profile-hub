@@ -2,14 +2,16 @@
 """Interaction and responsiveness tests with synthetic profiles and clients."""
 
 from pathlib import Path
-from threading import Event, get_ident
+from threading import Event, Semaphore, get_ident
 from time import perf_counter
 from types import SimpleNamespace
 from unittest.mock import Mock
+from uuid import uuid4
 
 import pytest
 from PySide6.QtCore import QTimer, Qt
 from PySide6.QtGui import QAccessible, QAccessibleAnnouncementEvent, QKeySequence
+from PySide6.QtNetwork import QLocalSocket
 from PySide6.QtWidgets import QMessageBox, QPushButton
 
 from profile_switch import codex_links, launch, ui
@@ -879,10 +881,12 @@ def test_a_link_goes_to_the_only_running_profile(window, qtbot, monkeypatch):
     sent = []
     monkeypatch.setattr(ui, "forward_profile_link", lambda store, profile_id, link: sent.append((profile_id, link)))
     window.service.running_profiles = lambda profiles: {work.id, codex.id}
-    assert window.route_link("claude", "claude://claude.ai/connector")
+    answers = []
+    window.route_link("claude", "claude://claude.ai/connector", lambda result: answers.append(result) or True)
     qtbot.waitUntil(lambda: sent == [(work.id, "claude://claude.ai/connector")])
     window.service.running_profiles = lambda profiles: set()
-    assert not window.route_link("claude", "claude://claude.ai/connector")
+    window.route_link("claude", "claude://claude.ai/connector", lambda result: answers.append(result))
+    qtbot.waitUntil(lambda: answers == [b"routed", b"fallback"])
 
 
 def test_several_running_profiles_ask_which_one_gets_the_link(window, qtbot, monkeypatch):
@@ -894,9 +898,116 @@ def test_several_running_profiles_ask_which_one_gets_the_link(window, qtbot, mon
     answers = [("Work desktop", True), ("", False)]
     monkeypatch.setattr(ui.QInputDialog, "getItem",
                         lambda parent, title, text, items, *rest: asked.append(items) or answers.pop(0))
-    assert window.route_link("claude", "claude://claude.ai/connector")
+    window.route_link("claude", "claude://claude.ai/connector", lambda result: result == b"routed")
     qtbot.waitUntil(lambda: sent == [work.id])
-    assert window.route_link("claude", "claude://claude.ai/connector")
+    window.route_link("claude", "claude://claude.ai/connector", lambda result: result == b"routed")
     qtbot.waitUntil(lambda: not answers)
     assert sent == [work.id] and "not opened" in window.statusBar().currentMessage()
     assert sorted(asked[0]) == ["Personal desktop", "Work desktop"]
+
+
+@pytest.fixture
+def slow_check(window, qtbot, tmp_path, monkeypatch):
+    """A window with the real Claude relay and one running profile, whose check waits for `release`."""
+    monkeypatch.setattr(ui.claude_links, "data_root", lambda: tmp_path)
+    monkeypatch.setattr(ui, "server_name", lambda: "ai-profile-hub-test-" + tmp_path.name + uuid4().hex)
+    qtbot.waitUntil(lambda: not window.jobs)
+    window.running_timer.stop()
+    work = saved(window, "claude", "Work desktop", "desktop")
+    case = SimpleNamespace(work=work, sent=[], started=Semaphore(0), release=Event(), result={work.id}, threads=[],
+                           clients=[])
+    monkeypatch.setattr(ui, "forward_profile_link", lambda store, profile_id, link: case.sent.append((profile_id, link)))
+
+    def check(_profiles):
+        case.threads.append(get_ident())
+        case.started.release()
+        assert case.release.wait(10)
+        if isinstance(case.result, Exception):
+            raise case.result
+        return case.result
+
+    def send(link):
+        client = QLocalSocket()
+        case.clients.append(client)
+        client.connectToServer(window.claude_relay.name)
+        assert client.waitForConnected(1000)
+        client.write(link.encode() + b"\n")
+        return client
+
+    window.service.running_profiles = check
+    case.send = send
+    assert window.link_relay("claude").listen()
+    yield case
+    case.release.set()
+    window.claude_relay.close()
+    for client in case.clients:
+        client.abort()
+
+
+def link_answer(qtbot, client):
+    qtbot.waitUntil(client.canReadLine)
+    return bytes(client.readAll())
+
+
+@pytest.mark.parametrize("outcome", ["routed", "fallback", "failed"])
+def test_the_window_stays_responsive_while_a_link_is_checked(window, qtbot, slow_check, outcome):
+    slow_check.result = {"routed": {slow_check.work.id}, "fallback": set(), "failed": RuntimeError("probe")}[outcome]
+    ticks = []
+    client = slow_check.send("claude://claude.ai/connector")
+    qtbot.waitUntil(lambda: slow_check.started.acquire(blocking=False))
+    QTimer.singleShot(0, lambda: ticks.append(True))
+    qtbot.waitUntil(lambda: bool(ticks))
+    assert get_ident() not in slow_check.threads
+    assert not client.bytesAvailable() and not slow_check.sent
+    slow_check.release.set()
+    assert link_answer(qtbot, client) == outcome.encode() + b"\n"
+    qtbot.waitUntil(lambda: not window.jobs)
+    expected = [(slow_check.work.id, "claude://claude.ai/connector")] if outcome == "routed" else []
+    qtbot.waitUntil(lambda: slow_check.sent == expected)
+
+
+def test_two_links_are_checked_while_an_operation_runs(window, qtbot, slow_check):
+    operation = Event()
+    window.mutate("Working", lambda: operation.wait(10), lambda _result: None)
+    try:
+        links = ["claude://claude.ai/one", "claude://claude.ai/two"]
+        clients = [slow_check.send(link) for link in links]
+        for _link in links:
+            qtbot.waitUntil(lambda: slow_check.started.acquire(blocking=False))
+        slow_check.release.set()
+        assert [link_answer(qtbot, client) for client in clients] == [b"routed\n"] * 2
+        qtbot.waitUntil(lambda: sorted(link for _id, link in slow_check.sent) == links)
+        assert window.busy
+    finally:
+        operation.set()
+
+
+def test_a_pending_sign_in_is_forwarded_without_a_check(window, qtbot, slow_check):
+    link = "claude://login/google-auth?code=synthetic&hop_nonce=synthetic"
+    assert window.claude_relay.arm("signing-in")
+    assert link_answer(qtbot, slow_check.send(link)) == b"routed\n"
+    assert slow_check.sent == [("signing-in", link)] and not slow_check.threads
+
+
+def test_a_helper_that_leaves_during_the_check_gets_no_delivery(window, qtbot, slow_check):
+    client = slow_check.send("claude://claude.ai/connector")
+    qtbot.waitUntil(lambda: slow_check.started.acquire(blocking=False))
+    deliver = window.deliver_link = Mock()
+    client.abort()
+    qtbot.waitUntil(lambda: not window.claude_relay.waiting)
+    slow_check.release.set()
+    qtbot.waitUntil(lambda: not window.jobs)
+    qtbot.wait(0)
+    deliver.assert_not_called()
+
+
+def test_closing_hub_during_the_check_fails_the_link(window, qtbot, slow_check, monkeypatch):
+    monkeypatch.setattr(window, "stop_link_routing", lambda: None)
+    deliver = window.deliver_link = Mock()
+    client = slow_check.send("claude://claude.ai/connector")
+    qtbot.waitUntil(lambda: slow_check.started.acquire(blocking=False))
+    assert not window.close()  # Waits for the running check without blocking the window.
+    assert link_answer(qtbot, client) == b"failed\n"
+    slow_check.release.set()
+    qtbot.waitUntil(lambda: not window.isVisible())
+    deliver.assert_not_called()

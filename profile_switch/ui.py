@@ -808,10 +808,11 @@ class Launcher(QMainWindow):
         if getattr(self, attribute) is None:
             if key == "claude":
                 relay = ClaudeSignInRelay(server_name(), self.store.root / "locks" / "claude-link.lock",
-                                          self.forward_claude_return, lambda link: self.route_link("claude", link))
+                                          self.forward_claude_return, lambda link, answer: self.route_link("claude", link, answer))
             else:
                 relay = codex_links.CodexSignInRelay(codex_links.server_name(), self.store.root / "locks" / "codex-link.lock",
-                                                     self.forward_codex_return, lambda link: self.route_link("codex", link))
+                                                     self.forward_codex_return,
+                                                     lambda link, answer: self.route_link("codex", link, answer))
             setattr(self, attribute, relay)
         return getattr(self, attribute)
 
@@ -855,16 +856,24 @@ class Launcher(QMainWindow):
         except ERRORS:
             pass
 
-    def route_link(self, key, link):
-        """Deliver a link to the running desktop profile of its product; False when none is running."""
+    def route_link(self, key, link, answer):
+        """Deliver a link to the running desktop profile of its product; answers "fallback" when none is running.
+
+        The check runs in the background with fresh data: the pills may be stale and name the wrong profile.
+        """
         service = {"claude": "claude", "codex": "chatgpt"}[key]
         profiles = [p for p in self.store.profiles() if (p.service, p.mode) == (service, "desktop")]
-        running = self.service.running_profiles(profiles) if profiles else set()
-        targets = [p for p in profiles if p.id in running]
-        if not targets:
-            return False
-        QTimer.singleShot(0, self, lambda: self.deliver_link(key, targets, link))
-        return True
+        if not profiles:
+            answer(b"fallback")
+            return
+
+        def finished(running):
+            targets = [p for p in profiles if p.id in running]
+            if answer(b"routed" if targets else b"fallback"):
+                QTimer.singleShot(0, self, lambda: self.deliver_link(key, targets, link))
+
+        self.submit(lambda: self.service.running_profiles(profiles), finished, discovery=True,
+                    on_error=lambda _error: answer(b"failed"))
 
     def deliver_link(self, key, targets, link):
         target = targets[0]

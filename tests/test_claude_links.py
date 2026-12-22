@@ -1,10 +1,11 @@
 from pathlib import Path
 import subprocess
 import sys
-from unittest.mock import MagicMock
+from unittest.mock import MagicMock, Mock
 from uuid import uuid4
 
 import pytest
+from PySide6.QtNetwork import QLocalSocket
 
 from profile_switch import claude_links
 from profile_switch.launch import Command
@@ -242,7 +243,8 @@ def test_a_listening_relay_routes_every_link_to_the_running_profile(qtbot, tmp_p
     name = "ai-profile-hub-test-" + uuid4().hex
     forwarded, routed, running = [], [], [True]
     relay = claude_links.ClaudeSignInRelay(name, tmp_path / "claude-link.lock", lambda *args: forwarded.append(args),
-                                           lambda link: routed.append(link) or running[0])
+                                           lambda link, answer: routed.append(link) or answer(
+                                               b"routed" if running[0] else b"fallback"))
     connector = "claude://claude.ai/mcp/oauth/callback?code=synthetic&state=synthetic"
     try:
         assert relay.listen()
@@ -266,7 +268,7 @@ def test_a_relay_that_only_serves_a_sign_in_does_not_route_other_links(qtbot, tm
     monkeypatch.setattr(claude_links, "data_root", lambda: tmp_path)
     name = "ai-profile-hub-test-" + uuid4().hex
     relay = claude_links.ClaudeSignInRelay(name, tmp_path / "claude-link.lock", lambda *_: pytest.fail("forwarded"),
-                                           lambda link: pytest.fail("routed"))
+                                           lambda *_: pytest.fail("routed"))
     try:
         assert relay.arm("signing-in")
         assert relay_send(qtbot, name, "claude://claude.ai/new") == "fallback"
@@ -281,3 +283,94 @@ def test_codex_ticket_accepts_any_codex_link():
     assert relay.ticket_accepts("chatgpt://auth/callback?code=1")
     with pytest.raises(ValueError):
         relay.ticket_accepts("claude://login/google-auth")
+
+
+@pytest.fixture
+def held_route(qtbot, tmp_path, monkeypatch):
+    """A listening relay whose route keeps every (link, answer) for the test to settle later."""
+    monkeypatch.setattr(claude_links, "data_root", lambda: tmp_path)
+    offers = []
+    relay = claude_links.ClaudeSignInRelay("ai-profile-hub-test-" + uuid4().hex, tmp_path / "claude-link.lock",
+                                           lambda *_: pytest.fail("forwarded"), lambda *offer: offers.append(offer))
+    assert relay.listen()
+    clients = []
+
+    def send(link=CONNECTOR_LINK):
+        client = QLocalSocket()
+        clients.append(client)
+        client.connectToServer(relay.name)
+        assert client.waitForConnected(1000)
+        client.write(link.encode() + b"\n")
+        count = len(offers)
+        qtbot.waitUntil(lambda: len(offers) > count)
+        return client, offers[-1][1]
+
+    yield relay, send
+    relay.close()
+    for client in clients:
+        client.abort()
+
+
+def received(qtbot, client):
+    qtbot.waitUntil(client.canReadLine)
+    return bytes(client.readAll())
+
+
+@pytest.mark.parametrize("result", [b"routed", b"fallback", b"failed"])
+def test_a_link_is_answered_once_after_the_check(result, held_route, qtbot):
+    _relay, send = held_route
+    client, answer = send()
+    assert not client.bytesAvailable()
+    assert answer(result) is (result == b"routed")
+    assert answer(b"routed") is False
+    assert received(qtbot, client) == result + b"\n"
+
+
+def test_two_links_wait_for_their_own_answers(held_route, qtbot):
+    _relay, send = held_route
+    first, answer_first = send()
+    second, answer_second = send(GOOGLE_LINK)
+    assert answer_second(b"fallback") is False
+    assert received(qtbot, second) == b"fallback\n"
+    assert not first.bytesAvailable()
+    assert answer_first(b"routed") is True
+    assert received(qtbot, first) == b"routed\n"
+
+
+def test_a_check_that_outlasts_the_helper_does_not_deliver(held_route, qtbot, monkeypatch):
+    _relay, send = held_route
+    now = 100
+    monkeypatch.setattr(claude_links, "monotonic", lambda: now)
+    client, answer = send()
+    now += claude_links.ROUTE_SECONDS
+    assert answer(b"routed") is False
+    assert received(qtbot, client) == b"failed\n"
+
+
+def test_a_helper_that_disconnects_during_the_check_gets_no_delivery(held_route, qtbot):
+    relay, send = held_route
+    client, answer = send()
+    socket, = relay.waiting
+    with qtbot.waitSignal(socket.destroyed):
+        client.abort()
+    assert not relay.waiting
+    assert answer(b"routed") is False
+
+
+def test_closing_the_relay_during_the_check_reports_failure(held_route, qtbot):
+    relay, send = held_route
+    client, answer = send()
+    relay.close()
+    assert answer(b"routed") is False
+    assert received(qtbot, client) == b"failed\n"
+
+
+def test_a_route_that_raises_reports_failure(held_route, qtbot):
+    relay, _send = held_route
+    relay.route = Mock(side_effect=OSError("store"))
+    client = QLocalSocket()
+    client.connectToServer(relay.name)
+    assert client.waitForConnected(1000)
+    client.write(CONNECTOR_LINK.encode() + b"\n")
+    assert received(qtbot, client) == b"failed\n"
+    assert not relay.waiting

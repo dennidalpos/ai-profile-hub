@@ -23,6 +23,7 @@ CAPABILITIES = r"Software\AIProfileHub\ClaudeLinks\Capabilities"
 REGISTERED_APPLICATIONS = r"Software\RegisteredApplications"
 COMMAND_KEY = rf"Software\Classes\{PROG_ID}\shell\open\command"
 SIGN_IN_SECONDS = 300
+ROUTE_SECONDS = 10  # Below the 12 s that send_to_relay waits for its answer.
 MAX_LINK_BYTES = 8192
 
 
@@ -177,8 +178,9 @@ class ClaudeSignInRelay:
     """Receives the links Hub's handler forwards while Hub is open.
 
     A sign-in started from Hub holds a short ticket: its return goes to that profile. Any other link goes to
-    `route(link)`, which returns True when Hub delivered it (to the profile whose client is running) and False
-    to let the handler open the client's default instance. Without `route` only a ticket is honoured.
+    `route(link, answer)`, which may finish later and calls `answer` once: b"routed" when a profile's client is
+    running, b"fallback" to let the handler open the client's default instance, b"failed" otherwise. Hub delivers
+    the link only when `answer` returns True. Without `route` only a ticket is honoured.
     """
 
     def __init__(self, name, lock_path, forward, route=None):
@@ -190,6 +192,7 @@ class ClaudeSignInRelay:
         self.lock = ExitStack()
         self.forward = forward
         self.route = route
+        self.waiting = set()  # Sockets of the links that `route` has not answered yet.
         self.persistent = False
         self.pending = None
         self.cleanup = None
@@ -278,18 +281,47 @@ class ClaudeSignInRelay:
                         self.forward(ticket[0], link)
                         log_event("profile-dispatched")
                         result = b"routed"
-                if result != b"routed" and self.persistent and self.route is not None and self.route(link):
-                    log_event("running-profile-dispatched")
-                    result = b"routed"
+                if result != b"routed" and self.persistent and self.route is not None:
+                    self.offer(socket, link)
+                    return
         except (OSError, ValueError, sqlite3.Error, subprocess.SubprocessError) as error:
             log_event(f"profile-failed {type(error).__name__} winerror={getattr(error, 'winerror', None)}")
+            self.waiting.discard(socket)
             result = b"failed"
+        self.reply(socket, result)
+
+    def offer(self, socket, link):
+        """Pass the link to `route`, whose answer counts only while the helper still waits for it."""
+        if socket.state() != QLocalSocket.LocalSocketState.ConnectedState:
+            return
+        deadline = monotonic() + ROUTE_SECONDS
+        self.waiting.add(socket)
+        socket.disconnected.connect(lambda: self.waiting.discard(socket))
+
+        def answer(result):
+            if socket not in self.waiting:  # Disconnected (the socket may be deleted), closed or answered.
+                return False
+            self.waiting.discard(socket)
+            if monotonic() >= deadline:
+                log_event("route-expired")
+                result = b"failed"
+            self.reply(socket, result)
+            if result != b"routed":
+                return False
+            log_event("running-profile-dispatched")
+            return True
+
+        self.route(link, answer)
+
+    def reply(self, socket, result):
         socket.write(result + b"\n")
         socket.flush()
 
     def close(self):
         self.persistent = False
         self.server.close()
+        while self.waiting:
+            self.reply(self.waiting.pop(), b"failed")
         self.lock.close()
         self.end_sign_in()
 
