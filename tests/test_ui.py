@@ -2,6 +2,8 @@
 """Interaction and responsiveness tests with synthetic profiles and clients."""
 
 from pathlib import Path
+import subprocess
+import sys
 from threading import Event, Semaphore, get_ident
 from time import perf_counter
 from types import SimpleNamespace
@@ -564,6 +566,12 @@ class FakeRelay:
         self.armed = []
         self.cleanup = None
 
+    def start(self):
+        return True
+
+    def release_if_idle(self):
+        pass
+
     def arm(self, profile_id, cleanup=None):
         self.armed.append(profile_id)
         self.cleanup = cleanup
@@ -631,7 +639,7 @@ def test_selected_handler_skips_the_default_apps_hint(window, windows_sign_in, m
 class LockedRelay(FakeRelay):
     """Another Hub holds the relay lock."""
 
-    def arm(self, profile_id, cleanup=None):
+    def start(self):
         return False
 
 
@@ -640,8 +648,8 @@ class BrokenRelay(FakeRelay):
         raise OSError("socket")
 
 
-@pytest.mark.parametrize("relay", [LockedRelay, BrokenRelay])
-def test_a_handler_created_for_an_unarmed_sign_in_is_removed(window, windows_sign_in, monkeypatch, relay):
+@pytest.mark.parametrize("relay, touched", [(LockedRelay, []), (BrokenRelay, ["claude", "codex"])])
+def test_an_unarmed_sign_in_leaves_no_handler_of_its_own(window, windows_sign_in, monkeypatch, relay, touched):
     removed = []
     monkeypatch.setattr(ui, "ClaudeSignInRelay", relay)
     monkeypatch.setattr(codex_links, "CodexSignInRelay", relay)
@@ -651,8 +659,7 @@ def test_a_handler_created_for_an_unarmed_sign_in_is_removed(window, windows_sig
     window.launch_finished([sign_in_result(claude)], claude_sign_in=True)
     codex = saved(window, "chatgpt", "Codex account", "desktop")
     window.launch_finished([sign_in_result(codex)], login=True)
-    assert windows_sign_in.created == ["claude", "codex"]
-    assert removed == ["claude", "codex"]
+    assert windows_sign_in.created == removed == touched
     assert windows_sign_in.default_apps == []
     assert "Default apps" not in window.result_text.text()
 
@@ -837,7 +844,7 @@ def test_link_routing_registers_handlers_while_hub_is_open(window, windows_sign_
     monkeypatch.setattr(codex_links, "CodexSignInRelay", ListeningRelay)
     monkeypatch.setattr(ui.claude_links, "unregister_handler", lambda: removed.append("claude"))
     monkeypatch.setattr(codex_links, "unregister_handler", lambda: removed.append("codex"))
-    assert window.start_link_routing() == {"claude", "codex"}
+    window.start_link_routing()
     assert window.claude_relay.listening and window.codex_relay.listening
     assert "Default apps" in window.statusBar().currentMessage()
     assert window.store.setting(ui.LINK_HANDLERS_SETTING) == "claude,codex"
@@ -855,23 +862,9 @@ def test_link_routing_keeps_a_handler_it_did_not_register(window, windows_sign_i
     monkeypatch.setattr(codex_links, "unregister_handler", lambda: removed.append("codex"))
     # A Hub that crashed left its Codex handler behind; this start owns it again.
     window.store.save_setting(ui.LINK_HANDLERS_SETTING, "codex")
-    assert window.start_link_routing() == {"codex"}
+    window.start_link_routing()
     window.stop_link_routing()
     assert removed == ["codex"]
-
-
-def test_link_routing_drops_a_handler_when_another_hub_receives_links(window, windows_sign_in, monkeypatch):
-    removed = []
-    monkeypatch.setattr(ui, "ClaudeSignInRelay", LockedRelay)
-    monkeypatch.setattr(codex_links, "CodexSignInRelay", LockedRelay)
-    LockedRelay.listen = lambda self: False
-    try:
-        monkeypatch.setattr(ui.claude_links, "unregister_handler", lambda: removed.append("claude"))
-        monkeypatch.setattr(codex_links, "unregister_handler", lambda: removed.append("codex"))
-        assert window.start_link_routing() == set()
-        assert removed == ["claude", "codex"]
-    finally:
-        del LockedRelay.listen
 
 
 def test_a_link_goes_to_the_only_running_profile(window, qtbot, monkeypatch):
@@ -1011,3 +1004,277 @@ def test_closing_hub_during_the_check_fails_the_link(window, qtbot, slow_check, 
     slow_check.release.set()
     qtbot.waitUntil(lambda: not window.isVisible())
     deliver.assert_not_called()
+
+
+@pytest.fixture
+def hubs(window, qtbot, tmp_path, monkeypatch):
+    """Hub windows that share one store, one fake registry and the real relays under names of their own."""
+    names = {key: f"ai-profile-hub-test-{key}-{uuid4().hex}" for key in ("claude", "codex")}
+    case = SimpleNamespace(registry=set(), changes=[], logged=[], names=names, store=window.store, clients=[])
+    monkeypatch.setattr(ui, "sys", SimpleNamespace(platform="win32", argv=[]))
+    monkeypatch.setattr(ui.claude_links, "data_root", lambda: tmp_path)
+    monkeypatch.setattr(ui, "log_event", case.logged.append)
+    monkeypatch.setattr(ui, "server_name", lambda: names["claude"])
+    monkeypatch.setattr(codex_links, "server_name", lambda: names["codex"])
+    monkeypatch.setattr(ui, "handler_selected", lambda: False)
+    monkeypatch.setattr(codex_links, "handler_selected", lambda: False)
+
+    def fake_registry(key, module):
+        def register(open_settings=True):
+            case.changes.append(f"+{key}")
+            case.registry.add(key)
+
+        def unregister():
+            case.changes.append(f"-{key}")
+            case.registry.discard(key)
+
+        monkeypatch.setattr(module, "registered", lambda _name: key in case.registry)
+        monkeypatch.setattr(module, "register_handler", register)
+        monkeypatch.setattr(module, "unregister_handler", unregister)
+        monkeypatch.setattr(module, "open_default_apps", lambda: None)
+
+    fake_registry("claude", ui.claude_links)
+    fake_registry("codex", codex_links)
+    monkeypatch.setattr(ui.claude_links, "open_default_apps_page", lambda: None)
+    opened = []
+
+    def open_window(start=True):
+        service = ProfileService(case.store)
+        service.inspect = Mock(return_value=Availability(True, "Synthetic client available", "/synthetic/client"))
+        service.running_profiles = lambda profiles: set()
+        widget = ui.Launcher(case.store, service)
+        opened.append(widget)
+        qtbot.addWidget(widget)
+        widget.show()
+        if start:
+            widget.start_link_routing()
+        return widget
+
+    def close(widget):
+        qtbot.waitUntil(lambda: not widget.busy and not widget.jobs)
+        assert widget.close()
+
+    case.open, case.close = open_window, close
+    case.created = lambda: case.store.setting(ui.LINK_HANDLERS_SETTING)
+    yield case
+    for client in case.clients:
+        client.abort()
+    for widget in opened:
+        qtbot.waitUntil(lambda widget=widget: not widget.busy)
+        widget.close()
+
+
+def test_a_second_window_leaves_the_link_handlers_of_the_first(hubs):
+    first = hubs.open()
+    assert hubs.registry == {"claude", "codex"}
+    second = hubs.open()
+    assert hubs.changes == ["+claude", "+codex"] and hubs.created() == "claude,codex"
+    assert first.claude_relay.persistent and first.codex_relay.persistent
+    hubs.close(second)
+    assert hubs.registry == {"claude", "codex"} and hubs.created() == "claude,codex"
+
+
+def test_another_window_takes_over_after_a_close(hubs, qtbot):
+    first, second = hubs.open(), hubs.open()
+    assert second.link_timer.isActive() and not first.link_timer.isActive() and not second.links_owned
+    reminders = []
+    second.statusBar().messageChanged.connect(lambda text: reminders.append(text) if "Default apps" in text else None)
+    second.link_timer.setInterval(5)
+    for _attempt in range(3):  # Attempts while the first window is open change nothing.
+        with qtbot.waitSignal(second.link_timer.timeout):
+            pass
+    assert hubs.changes == ["+claude", "+codex"] and not reminders
+    logged = list(hubs.logged)
+    assert logged == ["link-routing-started claude", "link-routing-started codex"]
+    hubs.close(first)
+    qtbot.waitUntil(lambda: second.links_owned == {"claude", "codex"})
+    assert hubs.registry == {"claude", "codex"} and hubs.created() == "claude,codex"
+    assert second.claude_relay.persistent and second.codex_relay.persistent
+    assert len(reminders) == 1 and not second.link_timer.isActive()
+    assert hubs.logged == logged * 2
+    hubs.close(second)  # The last window removes everything.
+    assert not hubs.registry and hubs.created() == ""
+
+
+def test_another_window_takes_over_after_a_crash(hubs, qtbot):
+    hubs.registry.update({"claude", "codex"})
+    hubs.store.save_setting(ui.LINK_HANDLERS_SETTING, "claude,codex")
+    script = ("import os, sys; from pathlib import Path; from profile_switch.platform_tools import profile_lock\n"
+              "with profile_lock(Path(sys.argv[1])), profile_lock(Path(sys.argv[2])):\n"
+              "    print('locked', flush=True); sys.stdin.readline(); os._exit(1)")
+    locks = [str(hubs.store.root / "locks" / f"{key}-link.lock") for key in ("claude", "codex")]
+    with subprocess.Popen([sys.executable, "-c", script, *locks], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                          text=True) as owner:
+        assert owner.stdout.readline().strip() == "locked"
+        window = hubs.open()
+        assert not window.links_owned and hubs.changes == []
+        window.link_timer.setInterval(5)
+        owner.stdin.write("\n")  # The owner ends here without releasing its locks or removing its handlers.
+        owner.stdin.flush()
+        qtbot.waitUntil(lambda: window.links_owned == {"claude", "codex"})
+    assert hubs.changes == [] and hubs.created() == "claude,codex"
+    hubs.close(window)
+    assert not hubs.registry and hubs.created() == ""
+
+
+def test_a_closing_window_cannot_remove_the_handler_of_its_successor(hubs, monkeypatch):
+    first, second = hubs.open(), hubs.open()
+    second.link_timer.stop()
+
+    def with_attempts(function):
+        """The second window tries to take over right before and right after this step of the first one."""
+        def step():
+            second.claim_links()
+            function()
+            second.claim_links()
+        return step
+
+    for module in (ui.claude_links, codex_links):
+        monkeypatch.setattr(module, "unregister_handler", with_attempts(module.unregister_handler))
+    for relay in (first.claude_relay, first.codex_relay):
+        monkeypatch.setattr(relay.lock, "close", with_attempts(relay.lock.close))
+    hubs.close(first)
+    assert second.links_owned == {"claude", "codex"}
+    assert hubs.changes == ["+claude", "+codex", "-claude", "-codex", "+claude", "+codex"]
+    assert hubs.registry == {"claude", "codex"} and hubs.created() == "claude,codex"
+
+
+def test_a_handler_the_user_registered_survives_every_window(hubs):
+    hubs.registry.add("claude")
+    first, second = hubs.open(), hubs.open()
+    assert hubs.changes == ["+codex"] and hubs.created() == "codex"
+    hubs.close(first)
+    second.claim_links()
+    assert second.links_owned == {"claude", "codex"} and hubs.created() == "codex"
+    hubs.close(second)
+    assert hubs.registry == {"claude"} and hubs.created() == ""
+
+
+def test_two_windows_can_each_receive_the_links_of_one_product(hubs):
+    first = hubs.open(start=False)
+    assert first.link_relay("codex").start()  # Holds the Codex links while the other window starts.
+    second = hubs.open()
+    assert second.links_owned == {"claude"} and hubs.created() == "claude"
+    first.start_link_routing()
+    assert first.links_owned == {"codex"} and hubs.created() == "claude,codex"
+    hubs.close(second)
+    assert hubs.registry == {"codex"} and hubs.created() == "codex"
+    first.claim_links()
+    assert first.links_owned == {"claude", "codex"} and hubs.created() == "claude,codex"
+    hubs.close(first)
+    assert not hubs.registry and hubs.created() == ""
+
+
+def test_the_owner_does_not_register_restored_links_again(hubs, qtbot):
+    window = hubs.open()
+    window.restore_links()
+    qtbot.waitUntil(lambda: not window.busy)
+    window.claim_links()
+    assert not window.link_timer.isActive() and not hubs.registry and hubs.created() == ""
+    hubs.registry.add("claude")  # Registered by the user afterwards, so closing keeps it.
+    hubs.close(window)
+    assert hubs.registry == {"claude"}
+
+
+def test_links_restored_from_another_window_stay_restored(hubs, qtbot):
+    first, second = hubs.open(), hubs.open()
+    second.restore_links()
+    qtbot.waitUntil(lambda: not second.busy)
+    first.claim_links()
+    assert not hubs.registry and not first.link_timer.isActive() and not second.link_timer.isActive()
+
+
+def test_a_failed_restore_keeps_trying_to_take_over(hubs, qtbot, monkeypatch):
+    hubs.open()
+    second = hubs.open()
+    monkeypatch.setattr(ui.claude_links, "unregister_handler", Mock(side_effect=OSError("registry locked")))
+    second.restore_links()
+    assert not second.link_timer.isActive()
+    qtbot.waitUntil(lambda: not second.busy)
+    assert second.link_timer.isActive() and "registry locked" in second.error_message.text()
+
+
+def test_closing_stops_the_attempts_to_take_over(hubs, qtbot):
+    first, second = hubs.open(), hubs.open()
+    qtbot.waitUntil(lambda: not second.jobs)
+    release = Event()
+    second.service.running_profiles = lambda profiles: release.wait(10) and set()
+    second.refresh_running()
+    try:
+        assert not second.close()  # Still waits for the check, so the window lives on.
+        assert not second.link_timer.isActive()
+        hubs.close(first)
+        second.claim_links()
+        assert not second.links_owned and not hubs.registry
+    finally:
+        release.set()
+    qtbot.waitUntil(lambda: not second.isVisible())
+
+
+@pytest.mark.parametrize("step", ["register_handler", "change_setting"])
+def test_a_failed_registration_leaves_the_links_to_a_later_attempt(hubs, monkeypatch, step):
+    target = hubs.store if step == "change_setting" else ui.claude_links
+    works = getattr(target, step)
+    monkeypatch.setattr(target, step, Mock(side_effect=OSError("synthetic")))
+    first = hubs.open()
+    first.claim_links()
+    assert "claude" not in first.links_owned and "claude" not in hubs.registry
+    assert first.link_timer.isActive() and not first.claude_relay.server.isListening()
+    assert hubs.logged.count("link-routing-failed claude OSError") == 1
+    monkeypatch.setattr(target, step, works)
+    second = hubs.open()  # The failed window does not keep the links for itself.
+    assert "claude" in second.links_owned and "claude" in hubs.created()
+
+
+def test_sign_in_never_changes_the_handler_of_another_window(hubs):
+    first, second = hubs.open(), hubs.open()
+    second.link_timer.stop()
+    claude, codex = saved(second, "claude", "A", "desktop"), saved(second, "chatgpt", "B", "desktop")
+
+    def sign_in(window):
+        window.launch_finished([sign_in_result(claude)], claude_sign_in=True, login=True)
+        window.launch_finished([sign_in_result(codex)], login=True)
+
+    sign_in(second)
+    hubs.registry.clear()
+    sign_in(second)  # Also when the handler is missing: only the other window may register it.
+    assert hubs.changes == ["+claude", "+codex"] and second.claude_relay.pending is None
+    hubs.registry.update({"claude", "codex"})
+    sign_in(first)
+    assert first.claude_relay.pending and first.codex_relay.pending
+    first.claude_relay.expire()
+    first.codex_relay.expire()
+    assert hubs.registry == {"claude", "codex"} and first.claude_relay.persistent
+
+
+def test_taking_over_during_a_sign_in_keeps_its_handler(hubs):
+    window = hubs.open(start=False)
+    profile = saved(window, "claude", "A", "desktop")
+    window.launch_finished([sign_in_result(profile)], claude_sign_in=True, login=True)
+    assert hubs.registry == {"claude"} and hubs.created() == ""
+    window.start_link_routing()
+    assert window.claude_relay.pending and hubs.created() == "claude,codex"
+    window.claude_relay.expire()
+    assert hubs.registry == {"claude", "codex"}
+    hubs.close(window)
+    assert not hubs.registry
+
+
+def test_a_link_that_arrives_while_hub_closes_gets_an_end(hubs, qtbot, monkeypatch):
+    window = hubs.open()
+    remove = ui.claude_links.unregister_handler
+
+    def arrive():
+        client = QLocalSocket()
+        hubs.clients.append(client)
+        client.connectToServer(hubs.names["claude"])
+        assert client.waitForConnected(1000)
+        client.write(b"claude://claude.ai/connector\n")
+        client.flush()
+        remove()
+
+    monkeypatch.setattr(ui.claude_links, "unregister_handler", arrive)
+    hubs.close(window)
+    client = hubs.clients[0]
+    qtbot.waitUntil(lambda: client.state() == QLocalSocket.LocalSocketState.UnconnectedState, timeout=2000)
+    assert not client.bytesAvailable()

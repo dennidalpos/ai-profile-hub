@@ -226,8 +226,12 @@ class ClaudeSignInRelay:
         if not self.start():
             return False
         self.persistent = True
-        log_event("link-routing-started")
         return True
+
+    def release_if_idle(self):
+        """Stop receiving links unless routing or a pending sign-in still needs them."""
+        if not self.persistent and self.pending is None:
+            self.close()
 
     def arm(self, profile_id, cleanup=None):
         # A failed arm leaves the cleanup to the caller, which removes what it just created.
@@ -322,8 +326,10 @@ class ClaudeSignInRelay:
         self.server.close()
         while self.waiting:
             self.reply(self.waiting.pop(), b"failed")
-        self.lock.close()
-        self.end_sign_in()
+        try:
+            self.end_sign_in()  # Before the lock: afterwards the handler may belong to another Hub window.
+        finally:
+            self.lock.close()
 
 
 def send_to_relay(name, link):

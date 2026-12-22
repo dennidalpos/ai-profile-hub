@@ -26,15 +26,18 @@ from .transfer import EXPORT, IMPORT, TransferCancelled, format_size
 STARTUP_DELAY_MS = 2500
 READY_MESSAGE = "Select a profile to open it. Account identity is verified in the client."
 APP_ICON = Path(__file__).with_name("assets") / "app-icon.svg"
-# Products whose link handler this Hub registered when it opened; removed again when it closes (or after a crash).
+# Products whose link handler Hub registered, shared by all Hub windows. The window that receives the links of a
+# product removes its handler when it closes; after a crash the next window that receives them does.
 LINK_HANDLERS_SETTING = "link-handlers-created"
+LINK_MODULES = {"claude": claude_links, "codex": codex_links}
+LINK_RETRY_MS = 3000
 from .ui_editor import ProfileEditor
 from .ui_transfer import TransferDialog, TransferProgressDialog
 from .ui_widgets import DetailRow, ProfileFilter, announce, button, label, section, set_badge, status_badge
 
 
 def drop_handler(unregister):
-    """Remove a link handler created for a sign-in that could not be armed (another Hub holds the relay)."""
+    """Remove a link handler that Hub just created but cannot use."""
     try:
         unregister()
     except ERRORS:
@@ -58,6 +61,11 @@ class Launcher(QMainWindow):
         self.transfer_profile = None
         self.claude_relay = None
         self.codex_relay = None
+        self.links_owned = set()  # Products whose links this window receives.
+        self.links_failed = set()  # Products whose last attempt failed, to log a lasting failure once.
+        self.link_timer = QTimer(self)
+        self.link_timer.setInterval(LINK_RETRY_MS)
+        self.link_timer.timeout.connect(self.claim_links)
         self.editor = None
         self.progress_dialog = None
         self.transfer_cancel = Event()
@@ -736,17 +744,12 @@ class Launcher(QMainWindow):
         if any(result.succeeded for result in results):
             QTimer.singleShot(3000, self, self.refresh_running)
         if claude_sign_in and results[0].succeeded:
-            created = armed = False
+            armed = self.arm_sign_in("claude", results[0].profile_id)
             try:
-                created = claude_links.ensure_handler()
-                armed = self.link_relay("claude").arm(results[0].profile_id,
-                                              claude_links.unregister_handler if created else None)
                 if armed and not handler_selected():
                     claude_links.open_default_apps()
             except ERRORS:
                 pass
-            if created and not armed:
-                drop_handler(claude_links.unregister_handler)
             if armed:
                 message = ("Sign-in requested. Choose Continue with Google in Claude Desktop. "
                            "Keep Hub open until Chrome returns to Claude. The link is routed for five minutes.")
@@ -755,18 +758,15 @@ class Launcher(QMainWindow):
                                 "Hub removes the entry when the sign-in ends.")
                 results = [replace(results[0], message=message)]
         if login and sys.platform == "win32" and len(results) == 1 and results[0].succeeded:
-            created = armed = False
+            armed = False
             try:
                 profile = self.store.profile(results[0].profile_id)
                 if (profile.service, profile.mode) == ("chatgpt", "desktop"):
-                    created = codex_links.ensure_handler()
-                    armed = self.link_relay("codex").arm(profile.id, codex_links.unregister_handler if created else None)
+                    armed = self.arm_sign_in("codex", profile.id)
                     if armed and not codex_links.handler_selected():
                         codex_links.open_default_apps()
             except ERRORS:
                 pass
-            if created and not armed:
-                drop_handler(codex_links.unregister_handler)
             if armed:
                 message = ("Sign-in requested. Finish it in the browser, then confirm the link prompt. "
                            "Keep Hub open until the Codex window of this profile comes forward. "
@@ -816,45 +816,102 @@ class Launcher(QMainWindow):
             setattr(self, attribute, relay)
         return getattr(self, attribute)
 
+    def arm_sign_in(self, key, profile_id):
+        """Route the next return of this product to the profile; False when another Hub window receives the links.
+
+        The relay comes first: only the window that holds it may register or remove the handler.
+        """
+        module = LINK_MODULES[key]
+        relay = None
+        created = armed = False
+        try:
+            relay = self.link_relay(key)
+            if relay.start():
+                created = module.ensure_handler()
+                armed = relay.arm(profile_id, module.unregister_handler if created else None)
+        except ERRORS:
+            pass
+        if relay is not None and not armed:
+            if created:
+                drop_handler(module.unregister_handler)
+            relay.release_if_idle()
+        return armed
+
     def start_link_routing(self):
         """Windows: while Hub is open, links that return from the browser reach the profile whose client is running.
 
-        Hub registers its Claude and Codex link handlers now and removes the ones it registered when it closes.
-        A handler that was already registered (for example with --register-claude-links) is kept.
+        One Hub window receives the links of a product. It registers the link handler and removes it when it closes;
+        a handler that was already registered (for example with --register-claude-links) is kept. The other windows
+        leave the handler alone and keep trying to take over.
         """
-        created = {key for key in self.store.setting(LINK_HANDLERS_SETTING).split(",") if key}
-        for key, module in (("claude", claude_links), ("codex", codex_links)):
+        self.claim_links()
+        if self.links_owned != set(LINK_MODULES):
+            self.link_timer.start()
+
+    def claim_links(self):
+        """Receive the links of each product that no other Hub window receives, and register its handler."""
+        if self.closing:
+            return
+        claimed = False
+        for key, module in LINK_MODULES.items():
+            if key in self.links_owned:
+                continue
+            relay = None
+            created = False
             try:
-                if module.ensure_handler():
-                    created.add(key)
-                listening = self.link_relay(key).listen()
+                relay = self.link_relay(key)
+                if not relay.listen():
+                    continue
+                created = module.ensure_handler()
+                if created or relay.cleanup:  # A handler created for a pending sign-in now stays until Hub closes.
+                    self.record_handler(key, True)
+                    relay.cleanup = None
             except ERRORS as error:
-                log_event(f"link-routing-failed {key} {type(error).__name__}")
-                listening = False
-            if not listening and key in created:
-                # Another Hub window receives the links, or the relay could not start.
-                drop_handler(module.unregister_handler)
-                created.discard(key)
-        self.store.save_setting(LINK_HANDLERS_SETTING, ",".join(sorted(created)))
-        if not handler_selected() or not codex_links.handler_selected():
+                if created:
+                    drop_handler(module.unregister_handler)
+                if relay is not None:
+                    relay.persistent = False
+                    relay.release_if_idle()
+                if key not in self.links_failed:
+                    self.links_failed.add(key)
+                    log_event(f"link-routing-failed {key} {type(error).__name__}")
+                continue
+            self.links_owned.add(key)
+            self.links_failed.discard(key)
+            claimed = True
+            log_event(f"link-routing-started {key}")
+        if self.links_owned == set(LINK_MODULES):
+            self.link_timer.stop()
+        if claimed and not (handler_selected() and codex_links.handler_selected()):
             self.statusBar().showMessage(
                 "To return sign-ins and connector authorizations to your profiles, choose AI Profile Hub Claude Links "
                 "and AI Profile Hub Codex Links in Windows Default apps.")
-        return created
+
+    def created_handlers(self):
+        return {key for key in self.store.setting(LINK_HANDLERS_SETTING).split(",") if key}
+
+    def record_handler(self, key, created):
+        """Note whether Hub registered this product's handler, keeping the entry of the other product."""
+        def change(value):
+            keys = {part for part in value.split(",") if part} - {key}
+            return ",".join(sorted(keys | {key} if created else keys))
+
+        self.store.change_setting(LINK_HANDLERS_SETTING, change)
 
     def stop_link_routing(self):
-        """Remove the link handlers this Hub registered when it opened."""
-        try:
-            created = {key for key in self.store.setting(LINK_HANDLERS_SETTING).split(",") if key}
-        except ERRORS:
-            return
-        for key, module in (("claude", claude_links), ("codex", codex_links)):
-            if key in created:
-                drop_handler(module.unregister_handler)
-        try:
-            self.store.save_setting(LINK_HANDLERS_SETTING, "")
-        except ERRORS:
-            pass
+        """Remove the link handlers Hub registered for the products this window receives.
+
+        Call it before the relays close: once a relay is free, another window may have registered the handler again.
+        """
+        self.link_timer.stop()
+        for key in sorted(self.links_owned):
+            try:
+                if key in self.created_handlers():
+                    LINK_MODULES[key].unregister_handler()
+                    self.record_handler(key, False)
+            except ERRORS:
+                pass  # Still recorded, so the next window that receives the links removes it.
+        self.links_owned.clear()
 
     def route_link(self, key, link, answer):
         """Deliver a link to the running desktop profile of its product; answers "fallback" when none is running.
@@ -1127,14 +1184,28 @@ class Launcher(QMainWindow):
         self.mutate("Repairing sessions…", lambda: self.service.repair_sessions(profile), done, on_error=self.report_error)
 
     def restore_links(self, _checked=False):
+        if self.busy or self.closing or self.starting:
+            return
+        # The user wants the original apps back: this window does not register the handlers again by itself.
+        retrying = self.link_timer.isActive()
+        self.link_timer.stop()
+        owned = sorted(self.links_owned)
+
         def restore():
             claude_links.unregister_handler()
             codex_links.unregister_handler()
+            for key in owned:
+                self.record_handler(key, False)
             claude_links.open_default_apps_page()
+
+        def failed(error):
+            if retrying:
+                self.link_timer.start()
+            self.report_error(error)
 
         message = "Hub entries removed. In Default apps, confirm CLAUDE, CODEX and CHATGPT point to the original apps."
         self.mutate("Restoring link handlers…", restore, lambda _result: self.statusBar().showMessage(message),
-                    on_error=self.report_error)
+                    on_error=failed)
 
     def reset_browser(self):
         self.check_browser(self.store.clear_browser)
@@ -1183,12 +1254,12 @@ class Launcher(QMainWindow):
             return
         if not self.closing:
             self.closing = True
+            if sys.platform == "win32":
+                self.stop_link_routing()  # Before the relays close, see there.
             if self.claude_relay:
                 self.claude_relay.close()
             if self.codex_relay:
                 self.codex_relay.close()
-            if sys.platform == "win32":
-                self.stop_link_routing()
             self.discovery_timer.stop()
             self.discovery.clear()
             self.jobs.clear()

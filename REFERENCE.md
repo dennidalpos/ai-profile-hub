@@ -147,7 +147,7 @@ While the Hub window is open on Windows, Hub registers **AI Profile Hub Claude L
 
 1. A pending **Sign in** from Hub keeps priority: its return goes to the profile that asked, as described below.
 2. Any other link goes to the Hub desktop profile of that product whose client is running. When several are running, Hub asks which one should receive it; the link carries an authorization for that account, so cancel if you are unsure. When none is running, the link opens the default app as before.
-3. When Hub closes, it removes the entries it registered at start. An entry you registered yourself with `--register-claude-links` or `--register-codex-links` is kept. An entry left by a Hub that was closed by force is removed at the next close.
+3. With several Hub windows open, one window receives the links of a product; when it closes or crashes, another open window takes over within a few seconds. When the last window closes, Hub removes the entries it registered, including any left by a Hub that was closed by force. An entry you registered yourself with `--register-claude-links` or `--register-codex-links` is kept.
 
 Windows does not let an application choose itself as the default. Assign the `CLAUDE`, `CODEX` and `CHATGPT` link types to these entries once under **Settings → Apps → Default apps**; Hub shows a reminder in its status bar until you do. While Hub is closed, links open the default apps.
 

@@ -247,3 +247,11 @@ class Store:
         with self.connection() as db:
             db.execute("INSERT INTO settings VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
                        (key, value))
+
+    def change_setting(self, key, change):
+        """Save change(current value) in one write transaction, so other Hub windows cannot write in between."""
+        with self.connection() as db:
+            db.execute("BEGIN IMMEDIATE")
+            row = db.execute("SELECT value FROM settings WHERE key = ?", (key,)).fetchone()
+            db.execute("INSERT INTO settings VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+                       (key, change(row[0] if row else "")))
