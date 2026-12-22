@@ -973,6 +973,7 @@ def test_two_links_are_checked_while_an_operation_runs(window, qtbot, slow_check
         assert window.busy
     finally:
         operation.set()
+    qtbot.waitUntil(lambda: not window.busy)  # A busy window refuses to close at teardown.
 
 
 def test_a_pending_sign_in_is_forwarded_without_a_check(window, qtbot, slow_check):
