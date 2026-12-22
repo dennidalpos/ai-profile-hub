@@ -284,3 +284,17 @@ The owner installed the Windows build of `71e6d5d` (EXE SHA-256 `1265DF586E6D641
 - Hub ran as administrator after the first start, probably because the installer had been started from an administrator window. It was reopened normally before the link test.
 
 Not tested, by the owner's choice: a Google sign-in return, a connector that returns through a `claude://` link, Codex links, and the takeover between two real Hub windows (covered by automated tests only).
+
+## Link checks, handler ownership and administrator warning on 2026-12-22 (night)
+
+Source commits `24df1d0`, `8c24d99` and `dc12f0f`, checked on Windows 11 26300 with Python 3.12.10. The provider versions were the ones recorded above; no client was started for these checks.
+
+- At `dc12f0f` the full suite passed: 370 tests passed and 8 skipped, plus `test_thousand_profiles_filter_budget` run alone. Ruff reported no problems.
+- When the process list cannot be read, a browser link is refused and not opened in the default app. Tests cover a denied and a timed-out query through the real service.
+- The tests of **Restore original link handlers**, of a handler registered by the user while Hub is open or a sign-in is pending, and of the path update use the real relays with a fake registry. A separate review of the change found one gap, a user's handler removed at the end of a pending sign-in, which was fixed before the commit.
+- The administrator warning was checked in offscreen images, light and dark, at 760x560 and at the default size. The token check returned True in an elevated process and False for the token of `explorer.exe`.
+- The installed Hub of that evening, and the Claude clients opened from it, were running as administrator. Its shortcuts and the Windows compatibility settings do not ask for it, so how it was started is unknown. The installed build predates the warning.
+- The Windows EXE (SHA-256 `0C19A677B0B18F3D3844F854C7257EDD1DDEAF6C5763CCD6CA6E8E1A57C0F8D7`) and installer (`98C9D93046364423BBD4DCF7D44C34DBFE998DA7210315BFC8D4D72862E2A9A1`) were built from `dc12f0f`, and the package smoke test passed. The build warned that the Windows component notices were reviewed for Python 3.13.17, not 3.12.10: review them before distributing it. It was not installed.
+- `tests/test_ui.py` starts real Windows process queries. Run it in one process: split into parallel parts, or on a PC at full load, it fails with `waitUntil` timeouts that are not regressions.
+
+Not tested: these changes in an installed Hub, with the real registry, with two Hub programs in different folders, or with a screen reader. With UAC turned off, or with the built-in Administrator account, the warning is expected to stay on even after a normal start.

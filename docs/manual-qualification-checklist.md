@@ -23,6 +23,16 @@ These checks need a real machine or account and cannot be automated. Record the 
 - [ ] With a Hub entry still registered, click **Restore original link handlers** in Settings and confirm the Hub entries are gone and Windows Default apps opens with CLAUDE, CODEX and CHATGPT on the original apps.
 - [ ] Confirm the Claude and Codex relay log events can be told apart.
 
+## Link handlers with several Hub windows (Windows)
+Start Hub normally, not as administrator. The harmless probe is `Start-Process 'claude://claude.ai/new'`.
+- [ ] Open two Hub windows, close the first, wait five seconds and open the probe: the second window delivers it.
+- [ ] With two windows open, choose **Restore original link handlers** in one and close the other: the Hub entries do not come back until Hub is started again.
+- [ ] With Hub open, run `ai-profile-hub.exe --register-claude-links`, then close Hub: the entry is still registered. Remove it with `--unregister-claude-links`.
+
+## Administrator warning (Windows)
+- [ ] Start Hub with **Run as administrator**: the warning is visible on every page and Hub stays usable.
+- [ ] Close it and open it from the Start menu: there is no warning.
+
 ## Running client popup
 - [ ] With a desktop client running, start **Sign in**, an import and an export in turn: each lists the process names and PIDs.
 - [ ] Choose Cancel and confirm nothing is closed. Choose Yes and confirm only the listed processes close and the action continues or asks to start again.
