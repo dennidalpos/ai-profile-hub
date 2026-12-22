@@ -333,6 +333,26 @@ def test_running_profiles_survives_a_failed_process_listing(tmp_path):
         assert service.running_profiles([profile]) == set()
 
 
+@pytest.mark.parametrize("error", [OSError("denied"), subprocess.TimeoutExpired("powershell", 12)])
+def test_a_strict_check_raises_a_failed_process_listing(tmp_path, error):
+    service = ProfileService(Store(tmp_path / 'hub'))
+    profile = Profile('a' * 32, 'claude', 'Desktop', 'desktop')
+    with patch.object(services, 'process_arguments', side_effect=error):
+        with pytest.raises(type(error)):
+            service.running_profiles([profile], strict=True)
+
+
+def test_a_strict_check_raises_when_a_profile_cannot_be_checked(tmp_path):
+    service = ProfileService(Store(tmp_path / 'hub'))
+    profile = Profile('a' * 32, 'claude', 'Desktop', 'desktop')
+    with patch.object(services, 'process_arguments', return_value=''):
+        assert service.running_profiles([profile], strict=True) == set()
+        with patch.object(service.store, 'directory', side_effect=OSError('unreadable')):
+            assert service.running_profiles([profile]) == set()
+            with pytest.raises(OSError):
+                service.running_profiles([profile], strict=True)
+
+
 def test_restore_transfer_accepts_only_hub_backups_within_the_profile(tmp_path):
     from profile_switch import transfer
     store = Store(tmp_path / 'hub')

@@ -90,12 +90,17 @@ class ProfileService:
                                                "Check the profile paths and client installation, then retry. For desktop sign-in, quit other client instances."))
         return results
 
-    def running_profiles(self, profiles):
-        """Ids of the profiles whose client is running now; never raises, so a failed probe means none."""
+    def running_profiles(self, profiles, strict=False):
+        """Ids of the profiles whose client is running now.
+
+        A failed probe counts as not running, unless `strict` is set: then its error is raised.
+        """
         found = set()
         try:
             arguments = process_arguments()
         except ERRORS:
+            if strict:
+                raise
             arguments = ""
         for profile in profiles:
             try:
@@ -108,7 +113,8 @@ class ProfileService:
                 elif uses_profile_directory(arguments, self.store.directory(profile)):
                     found.add(profile.id)
             except ERRORS:
-                continue
+                if strict:
+                    raise
         return found
 
     def close_client(self, profile):

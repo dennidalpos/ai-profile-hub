@@ -16,7 +16,7 @@ from PySide6.QtGui import QAccessible, QAccessibleAnnouncementEvent, QKeySequenc
 from PySide6.QtNetwork import QLocalSocket
 from PySide6.QtWidgets import QMessageBox, QPushButton
 
-from profile_switch import codex_links, launch, ui
+from profile_switch import codex_links, launch, services, ui
 from profile_switch.qt_support import ElidedLabel, HeadingLabel, combo_arrow
 from profile_switch.transfer import Estimate, Plan, Report, Volume
 from profile_switch.services import Availability, OperationResult, ProfileService
@@ -873,11 +873,11 @@ def test_a_link_goes_to_the_only_running_profile(window, qtbot, monkeypatch):
     codex = saved(window, "chatgpt", "Codex desktop", "desktop")
     sent = []
     monkeypatch.setattr(ui, "forward_profile_link", lambda store, profile_id, link: sent.append((profile_id, link)))
-    window.service.running_profiles = lambda profiles: {work.id, codex.id}
+    window.service.running_profiles = lambda profiles, **_: {work.id, codex.id}
     answers = []
     window.route_link("claude", "claude://claude.ai/connector", lambda result: answers.append(result) or True)
     qtbot.waitUntil(lambda: sent == [(work.id, "claude://claude.ai/connector")])
-    window.service.running_profiles = lambda profiles: set()
+    window.service.running_profiles = lambda profiles, **_: set()
     window.route_link("claude", "claude://claude.ai/connector", lambda result: answers.append(result))
     qtbot.waitUntil(lambda: answers == [b"routed", b"fallback"])
 
@@ -887,7 +887,7 @@ def test_several_running_profiles_ask_which_one_gets_the_link(window, qtbot, mon
     personal = saved(window, "claude", "Personal desktop", "desktop")
     sent, asked = [], []
     monkeypatch.setattr(ui, "forward_profile_link", lambda store, profile_id, link: sent.append(profile_id))
-    window.service.running_profiles = lambda profiles: {work.id, personal.id}
+    window.service.running_profiles = lambda profiles, **_: {work.id, personal.id}
     answers = [("Work desktop", True), ("", False)]
     monkeypatch.setattr(ui.QInputDialog, "getItem",
                         lambda parent, title, text, items, *rest: asked.append(items) or answers.pop(0))
@@ -897,6 +897,21 @@ def test_several_running_profiles_ask_which_one_gets_the_link(window, qtbot, mon
     qtbot.waitUntil(lambda: not answers)
     assert sent == [work.id] and "not opened" in window.statusBar().currentMessage()
     assert sorted(asked[0]) == ["Personal desktop", "Work desktop"]
+
+
+@pytest.mark.parametrize("error", [OSError("denied"), subprocess.TimeoutExpired("powershell", 12)])
+def test_a_link_is_not_opened_when_the_process_list_cannot_be_read(window, qtbot, monkeypatch, error):
+    saved(window, "claude", "Work desktop", "desktop")
+    sent, answers = [], []
+    monkeypatch.setattr(ui, "forward_profile_link", lambda store, profile_id, link: sent.append(profile_id))
+
+    def denied():
+        raise error
+
+    monkeypatch.setattr(services, "process_arguments", denied)
+    window.route_link("claude", "claude://claude.ai/connector", lambda result: answers.append(result))
+    qtbot.waitUntil(lambda: bool(answers))
+    assert answers == [b"failed"] and not sent
 
 
 @pytest.fixture
@@ -911,7 +926,7 @@ def slow_check(window, qtbot, tmp_path, monkeypatch):
                            clients=[])
     monkeypatch.setattr(ui, "forward_profile_link", lambda store, profile_id, link: case.sent.append((profile_id, link)))
 
-    def check(_profiles):
+    def check(_profiles, **_):
         case.threads.append(get_ident())
         case.started.release()
         assert case.release.wait(10)

@@ -914,7 +914,8 @@ class Launcher(QMainWindow):
         self.links_owned.clear()
 
     def route_link(self, key, link, answer):
-        """Deliver a link to the running desktop profile of its product; answers "fallback" when none is running.
+        """Deliver a link to the running desktop profile of its product; answers "fallback" when none is running
+        and "failed" when that cannot be determined.
 
         The check runs in the background with fresh data: the pills may be stale and name the wrong profile.
         """
@@ -929,7 +930,7 @@ class Launcher(QMainWindow):
             if answer(b"routed" if targets else b"fallback"):
                 QTimer.singleShot(0, self, lambda: self.deliver_link(key, targets, link))
 
-        self.submit(lambda: self.service.running_profiles(profiles), finished, discovery=True,
+        self.submit(lambda: self.service.running_profiles(profiles, strict=True), finished, discovery=True,
                     on_error=lambda _error: answer(b"failed"))
 
     def deliver_link(self, key, targets, link):
