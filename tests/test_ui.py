@@ -1425,10 +1425,17 @@ def test_run_leaves_the_link_handlers_to_the_routing(hubs, monkeypatch, smoke_te
 def test_closing_stops_the_attempts_to_take_over(hubs, qtbot):
     first, second = hubs.open(), hubs.open()
     qtbot.waitUntil(lambda: not second.jobs)
-    release = Event()
-    second.service.running_profiles = lambda profiles: release.wait(10) and set()
+    started, release = Event(), Event()
+
+    def check(_profiles):
+        started.set()
+        release.wait(10)
+        return set()
+
+    second.service.running_profiles = check
     second.refresh_running()
     try:
+        assert started.wait(10)  # A check still in the queue is dropped, and the window would close at once.
         assert not second.close()  # Still waits for the check, so the window lives on.
         assert not second.link_timer.isActive()
         hubs.close(first)
