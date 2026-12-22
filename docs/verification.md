@@ -272,3 +272,15 @@ With the owner's consent each client was started once on Windows 11 26300 from t
 - **Quit** (`ProfileService.quit_profile`) ended every process of the profile. None refused and none was force closed; the Antigravity App helper that ignored the request on version 2.40 did not appear again. Codex and Claude needed the second step, the session-end messages.
 - No client process that was running before a launch ended during it, no `CODEX_*` value was left in `HKCU\Environment`, and the `claude`, `antigravity` and `antigravity-ide` link handlers still start the same programs.
 - Not verified: signing in, link returns to a real client, several profiles of one product at once, the Codex CLI and `agy`, and the packaged EXE, which was not rebuilt.
+
+## Link routing with the installed Hub on 2026-12-22
+
+The owner installed the Windows build of `71e6d5d` (EXE SHA-256 `1265DF586E6D641B5655233C51137DCD75C721F671070BAFEA5D762B88B9FDD0`) and tested it with two signed-in Claude Desktop profiles running (Store 19.56994.0.0). The delivery log and the Windows associations were read after each step.
+
+- A harmless `claude://claude.ai/new` link opened through Windows reached Hub, was accepted in 0.4 s and opened in the profile the owner wanted. No default Claude instance started. Before `3ca5018` this kind of link went to the default Claude even with Hub open.
+- Windows kept the `CLAUDE` and `CODEX` choices after Hub removed its handlers at close, and both were active again when Hub reopened. They need to be assigned only once.
+- Authorizing one connector succeeded without any `claude://` link reaching Hub, so that connector does not depend on link routing.
+- `CHATGPT` had no default app at the end of the test; the cause was not determined.
+- Hub ran as administrator after the first start, probably because the installer had been started from an administrator window. It was reopened normally before the link test.
+
+Not tested, by the owner's choice: a Google sign-in return, a connector that returns through a `claude://` link, Codex links, and the takeover between two real Hub windows (covered by automated tests only).
