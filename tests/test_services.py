@@ -1,4 +1,5 @@
 from contextlib import contextmanager
+from functools import partial
 import os
 from pathlib import Path
 import sqlite3
@@ -6,6 +7,7 @@ import subprocess
 import sys
 from textwrap import dedent
 from unittest.mock import patch
+from uuid import uuid4
 
 import pytest
 
@@ -324,6 +326,23 @@ def test_running_profiles_detects_user_data_dirs_and_held_cli_locks(tmp_path):
         # Detection reads the process list only: a held profile lock is neither required nor touched.
         with service.store.lock(cli):
             assert service.running_profiles([cli]) == {cli.id}
+
+
+def test_the_real_process_query_finds_a_client_by_its_data_directory(tmp_path, monkeypatch):
+    # A loaded PC can need more than the application's own limit to answer.
+    monkeypatch.setattr(platform_tools, "powershell", partial(platform_tools.powershell, timeout=60))
+    service = ProfileService(Store(tmp_path / 'hub'))
+    profile = Profile(uuid4().hex, 'claude', 'Desktop', 'desktop')
+    assert service.running_profiles([profile], strict=True) == set()
+    # A stand-in for the client: a Python child that waits for its input to close.
+    data = service.store.directory(profile) / 'claude-desktop'
+    with subprocess.Popen([sys.executable, '-c', 'import sys; sys.stdin.read()', f'--user-data-dir={data}'],
+                          stdin=subprocess.PIPE) as child:
+        try:
+            assert service.running_profiles([profile], strict=True) == {profile.id}
+        finally:
+            child.stdin.close()
+            child.wait(timeout=60)
 
 
 def test_running_profiles_survives_a_failed_process_listing(tmp_path):

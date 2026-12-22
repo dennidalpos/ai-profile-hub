@@ -26,7 +26,9 @@ from profile_switch.store import Profile, Store, data_root
 
 
 @pytest.fixture
-def window(qtbot, tmp_path):
+def window(qtbot, tmp_path, monkeypatch):
+    # The real process query takes seconds on a loaded PC; test_services.py covers it.
+    monkeypatch.setattr(services, "process_arguments", lambda: "")
     store = Store(tmp_path / "synthetic data")
     store.save("claude", "Editorial review", "cli")
     store.save("chatgpt", "Research", "web")
@@ -827,7 +829,8 @@ def test_inspector_badges_wrap_and_nothing_is_clipped(window, qtbot):
     assert len(rows) > 1  # four badges cannot share one 260 px row
 
 
-def test_actions_stay_disabled_until_startup_checks_finish(qtbot, tmp_path):
+def test_actions_stay_disabled_until_startup_checks_finish(qtbot, tmp_path, monkeypatch):
+    monkeypatch.setattr(services, "process_arguments", lambda: "")
     store = Store(tmp_path / "synthetic data")
     store.save("claude", "Editorial review", "web")
     service = ProfileService(store)
