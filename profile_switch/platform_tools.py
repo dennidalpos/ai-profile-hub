@@ -57,6 +57,41 @@ def windows_package_path(full_name):
     return Path(path.value)
 
 
+def is_elevated():
+    """Windows: True when this process has an administrator (elevated) token; False elsewhere or if unknown."""
+    if sys.platform != "win32":
+        return False
+    import ctypes
+    from ctypes import wintypes
+
+    try:
+        kernel = ctypes.WinDLL("kernel32")
+        advapi = ctypes.WinDLL("advapi32")
+        kernel.GetCurrentProcess.argtypes = ()
+        kernel.GetCurrentProcess.restype = wintypes.HANDLE
+        kernel.CloseHandle.argtypes = (wintypes.HANDLE,)
+        kernel.CloseHandle.restype = wintypes.BOOL
+        open_token = advapi.OpenProcessToken
+        open_token.argtypes = (wintypes.HANDLE, wintypes.DWORD, ctypes.POINTER(wintypes.HANDLE))
+        open_token.restype = wintypes.BOOL
+        read_token = advapi.GetTokenInformation
+        read_token.argtypes = (wintypes.HANDLE, ctypes.c_int, ctypes.c_void_p, wintypes.DWORD,
+                               ctypes.POINTER(wintypes.DWORD))
+        read_token.restype = wintypes.BOOL
+        token = wintypes.HANDLE()
+        if not open_token(kernel.GetCurrentProcess(), 8, ctypes.byref(token)):  # TOKEN_QUERY
+            return False
+        try:
+            elevated, size = wintypes.DWORD(), wintypes.DWORD()
+            read = read_token(token, 20, ctypes.byref(elevated), ctypes.sizeof(elevated),  # TokenElevation
+                              ctypes.byref(size))
+            return bool(read and elevated.value)
+        finally:
+            kernel.CloseHandle(token)
+    except (OSError, AttributeError, ctypes.ArgumentError):
+        return False
+
+
 class ProfileDirectoryAccessError(PermissionError):
     pass
 

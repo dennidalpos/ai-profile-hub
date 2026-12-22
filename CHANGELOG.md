@@ -10,6 +10,7 @@
 - REFERENCE.md explains that since Claude Code 2.1.347 a Hub Claude profile no longer reads the global `~/.claude/CLAUDE.md`, and how to copy or import it.
 
 ### Added
+- Windows: when Hub runs as administrator, for example after its installer was started from an administrator window, the window now shows a warning that stays visible: the clients it opens also run as administrator and browser links may not reach it. Close Hub and open it again from the Start menu.
 - `setup.cmd` and `setup.sh` also build installers in `setups/installers/`, each with a desktop shortcut: a per-user Inno Setup installer on Windows (Start menu shortcut and uninstaller, no administrator rights), a `.pkg` for `/Applications` on macOS, and on Linux a `tar.gz` with a per-user `install.sh`, a `.deb` for `/opt` and an AppImage (`--install` adds the menu entry and desktop link). A missing installer tool stops the build before compiling; `--no-installer` builds only the package. `python scripts/package_installers.py fetch-appimage-tools` downloads the pinned appimagetool 1.9.1 and runtime 20251108 and checks their SHA-256. The release-candidate workflow keeps the installers with their checksums and provenance.
 
 ### Fixed

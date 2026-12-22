@@ -153,7 +153,7 @@ While the Hub window is open on Windows, Hub registers **AI Profile Hub Claude L
 
 Windows does not let an application choose itself as the default. Assign the `CLAUDE`, `CODEX` and `CHATGPT` link types to these entries once under **Settings → Apps → Default apps**; Hub shows a reminder in its status bar until you do. The entries are listed only while Hub is open. Windows keeps your choice when Hub closes and uses it again when Hub reopens. While Hub is closed, links open the default apps.
 
-Start Hub normally, not as administrator: clients opened from an administrator Hub also run as administrator, and browser links may not reach it. This can happen when the installer is started from an administrator window; close Hub and open it again from the Start menu.
+Start Hub normally, not as administrator: clients opened from an administrator Hub also run as administrator, and browser links may not reach it. This can happen when the installer is started from an administrator window; close Hub and open it again from the Start menu. While Hub runs as administrator, its window shows a warning.
 
 Some connectors finish their authorization on the provider's website and send no link back, so Hub has nothing to route.
 

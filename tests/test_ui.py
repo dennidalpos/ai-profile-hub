@@ -39,6 +39,25 @@ def window(qtbot, tmp_path):
     qtbot.waitUntil(lambda: not widget.busy and not widget.jobs)
 
 
+@pytest.mark.parametrize("elevated", [True, False])
+def test_an_elevated_hub_warns_without_blocking(window, qtbot, monkeypatch, elevated):
+    announced = []
+    monkeypatch.setattr(ui, "is_elevated", lambda: elevated)
+    monkeypatch.setattr(ui, "announce", lambda widget, message: announced.append((widget, message)))
+    assert not window.admin_banner.isVisible()  # Building a window never checks, even where tests run elevated.
+    window.warn_if_elevated()
+    qtbot.wait(20)
+    assert window.admin_banner.isVisible() == elevated
+    assert announced == ([(window.admin_warning, ui.ADMIN_WARNING)] if elevated else [])
+    if not elevated:
+        return
+    window.report_error("synthetic")
+    window.show_settings()
+    window.show_profiles()
+    assert window.admin_warning.isVisible() and window.admin_warning.text() == ui.ADMIN_WARNING
+    assert window.admin_warning.wordWrap() and window.table.isEnabled()
+
+
 def test_combined_filters_and_keyboard_find(window, qtbot):
     shortcut = QKeySequence(QKeySequence.StandardKey.Find)[0]
     qtbot.keyClick(window, shortcut.key(), modifier=shortcut.keyboardModifiers())
@@ -1393,13 +1412,14 @@ def test_run_leaves_the_link_handlers_to_the_routing(hubs, monkeypatch, smoke_te
     application.exec.return_value = 0
     launcher = Mock()
     launcher.start_link_routing.side_effect = lambda: starts.append(1)
+    launcher.warn_if_elevated.side_effect = lambda: starts.append(2)
     launcher.windowIcon.return_value.pixmap.return_value.isNull.return_value = False
     monkeypatch.setattr(ui, "QApplication", Mock(instance=lambda: application))
     monkeypatch.setattr(ui, "QTimer", Mock())
     monkeypatch.setattr(ui, "Store", Mock())
     monkeypatch.setattr(ui, "Launcher", Mock(return_value=launcher))
     assert ui.run(smoke_test=smoke_test) == 0
-    assert len(starts) == started and not hubs.refreshed and not hubs.changes
+    assert starts == [1, 2] * started and not hubs.refreshed and not hubs.changes
 
 
 def test_closing_stops_the_attempts_to_take_over(hubs, qtbot):

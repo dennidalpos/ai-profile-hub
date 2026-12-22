@@ -2,7 +2,7 @@
 
 import os
 import subprocess
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 import pytest
 
@@ -25,6 +25,34 @@ def test_windows_user_sid_accepts_only_a_well_formed_sid():
         with pytest.raises(OSError, match="Windows user"):
             platform_tools.windows_user_sid()
     platform_tools.windows_user_sid.cache_clear()
+
+
+@pytest.mark.parametrize("opened, read, value, expected", [
+    (1, 1, 1, True), (1, 1, 0, False), (1, 0, 1, False), (0, 0, 0, False)])
+def test_elevation_is_read_from_the_process_token(win32, opened, read, value, expected):
+    def get_information(_token, information_class, elevated, _length, _size):
+        assert information_class == 20  # TokenElevation
+        elevated._obj.value = value
+        return read
+
+    kernel, advapi = Mock(), Mock()
+    advapi.OpenProcessToken.return_value = opened
+    advapi.GetTokenInformation.side_effect = get_information
+    with patch("ctypes.WinDLL", create=True, side_effect=lambda name: {"kernel32": kernel, "advapi32": advapi}[name]):
+        assert platform_tools.is_elevated() is expected
+    assert kernel.CloseHandle.call_count == opened
+
+
+def test_a_failed_elevation_check_reports_not_elevated(win32):
+    with patch("ctypes.WinDLL", create=True, side_effect=OSError("unavailable")):
+        assert platform_tools.is_elevated() is False
+
+
+def test_elevation_is_only_checked_on_windows():
+    with (patch.object(platform_tools.sys, "platform", "linux"),
+          patch("ctypes.WinDLL", create=True) as load):
+        assert platform_tools.is_elevated() is False
+    load.assert_not_called()
 
 
 def test_windows_process_listings_are_parsed(win32):

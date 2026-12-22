@@ -17,6 +17,7 @@ from .catalog import SERVICES, TARGETS
 from . import claude_links, codex_links, shortcuts
 from .claude_links import LINK_HANDLERS_SETTING, ClaudeSignInRelay, forward_profile_link, handler_selected, log_event, server_name
 from .launch import ClientRunningError, browser_path, executable
+from .platform_tools import is_elevated
 from .qt_support import (scaled, FlowLayout, NavigationButton, ProfileModel, ProgressRelay, RowDelegate, StatusPillDelegate, Worker, apply_theme, fit_combo)
 from .services import Availability, ProfileService
 from .store import Store, data_root
@@ -30,6 +31,8 @@ APP_ICON = Path(__file__).with_name("assets") / "app-icon.svg"
 LINKS_RESTORED_SETTING = "link-handlers-restored"
 LINK_MODULES = {"claude": claude_links, "codex": codex_links}
 LINK_RETRY_MS = 3000
+ADMIN_WARNING = ("Hub is running as administrator. Clients opened from it also run as administrator, and browser links "
+                 "may not reach it. Close Hub and open it again from the Start menu.")
 from .ui_editor import ProfileEditor
 from .ui_transfer import TransferDialog, TransferProgressDialog
 from .ui_widgets import DetailRow, ProfileFilter, announce, button, label, section, set_badge, status_badge
@@ -124,6 +127,14 @@ class Launcher(QMainWindow):
         workspace = QWidget()
         workspace_layout = QVBoxLayout(workspace)
         workspace_layout.setContentsMargins(0, 0, 0, 0)
+        self.admin_banner = QFrame()
+        admin_layout = QHBoxLayout(self.admin_banner)
+        admin_layout.setContentsMargins(16, 12, 16, 0)
+        self.admin_warning = status_badge(ADMIN_WARNING, "warning")
+        self.admin_warning.setWordWrap(True)
+        admin_layout.addWidget(self.admin_warning)
+        self.admin_banner.hide()
+        workspace_layout.addWidget(self.admin_banner)
         self.error_banner = QFrame()
         error_layout = QHBoxLayout(self.error_banner)
         self.error_message = label("")
@@ -839,6 +850,14 @@ class Launcher(QMainWindow):
             relay.release_if_idle()
         return armed
 
+    def warn_if_elevated(self):
+        """Windows: clients inherit an administrator token from Hub, so say so for as long as the window is open."""
+        if not is_elevated():
+            return
+        self.admin_banner.show()
+        # Announced once the event loop runs: the window is not shown yet when Hub starts.
+        QTimer.singleShot(0, self, lambda: announce(self.admin_warning, ADMIN_WARNING))
+
     def start_link_routing(self):
         """Windows: while Hub is open, links that return from the browser reach the profile whose client is running.
 
@@ -1340,6 +1359,7 @@ def run(smoke_test=False):
         return 1
     if sys.platform == "win32" and not smoke_test:
         window.start_link_routing()
+        window.warn_if_elevated()
     window.show()
     if smoke_test:
         QTimer.singleShot(500, window.close)
