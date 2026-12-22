@@ -341,11 +341,11 @@ def forward_link(link):
     parsed = parse_claude_link(link)
     if is_google_return(parsed):
         log_event("google-activation")
-        outcome = send_to_relay(server_name(), link)
-        if outcome == b"routed":
-            return
-        if outcome != b"fallback":
-            raise OSError("The Google return could not be delivered to Hub.")
+    outcome = send_to_relay(server_name(), link)
+    if outcome == b"routed":
+        return
+    if outcome != b"fallback":
+        raise OSError("The Claude link could not be delivered to Hub.")
     binary = find_binary(Profile("", "claude", "", "desktop"))
     start_claude_desktop(Command([str(binary), link], client_environment("claude"), binary.parent))
     log_event("default-dispatched")

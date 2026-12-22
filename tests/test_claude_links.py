@@ -12,6 +12,7 @@ from profile_switch.store import Store
 
 
 GOOGLE_LINK = "claude://login/google-auth?code=synthetic&hop_nonce=synthetic"
+CONNECTOR_LINK = "claude://claude.ai/mcp/oauth/callback?code=synthetic&state=synthetic"
 
 
 @pytest.mark.parametrize("state", ["moved", "current", "unregistered", "source"])
@@ -78,17 +79,19 @@ def test_sign_in_ticket_is_single_use_and_closing_discards_it(qtbot, tmp_path, m
         other.close()
 
 
-def test_only_google_return_uses_pending_profile(tmp_path, monkeypatch):
+def test_every_link_is_offered_to_the_relay_and_a_fallback_opens_the_default_app(tmp_path, monkeypatch):
     store = Store(tmp_path / "hub")
     target = store.save("claude", "Synthetic A", "desktop")
     store.save("claude", "Synthetic B", "desktop")
     selected = []
+    offered = []
     commands = []
     binary = Path("Claude.exe")
     monkeypatch.setattr(claude_links, "data_root", lambda: store.root)
     monkeypatch.setattr(claude_links, "server_name", lambda: "synthetic")
     def send(name, link):
-        if selected:
+        offered.append(link)
+        if selected and link == GOOGLE_LINK:
             claude_links.forward_profile_link(store, selected.pop(), link)
             return b"routed"
         return b"fallback"
@@ -103,18 +106,44 @@ def test_only_google_return_uses_pending_profile(tmp_path, monkeypatch):
     claude_links.forward_link(ordinary)
     claude_links.forward_link(GOOGLE_LINK)
     claude_links.forward_link(GOOGLE_LINK)
+    assert offered == [ordinary, GOOGLE_LINK, GOOGLE_LINK]
     assert commands[0].argv == [str(binary), ordinary]
     assert commands[1].argv == [str(binary), f"--user-data-dir={store.directory(store.profile(target)) / 'claude-desktop'}", GOOGLE_LINK]
     assert commands[2].argv == [str(binary), GOOGLE_LINK]
 
 
-def test_relay_failure_does_not_dispatch_the_link_to_another_profile(tmp_path, monkeypatch):
+@pytest.mark.parametrize("outcome", [b"routed", b"fallback"])
+def test_connector_link_opens_the_default_app_only_on_fallback(outcome, tmp_path, monkeypatch):
+    binary = Path("Claude.exe")
+    offered = []
+    commands = []
     monkeypatch.setattr(claude_links, "data_root", lambda: tmp_path)
     monkeypatch.setattr(claude_links, "server_name", lambda: "synthetic")
-    monkeypatch.setattr(claude_links, "send_to_relay", lambda *args: b"failed")
+    monkeypatch.setattr(claude_links, "send_to_relay", lambda name, link: offered.append((name, link)) or outcome)
+    monkeypatch.setattr(claude_links, "find_binary", lambda profile: binary)
+    monkeypatch.setattr(claude_links, "client_environment", lambda service: {})
+    monkeypatch.setattr(claude_links, "start_claude_desktop", commands.append)
+
+    claude_links.forward_link(CONNECTOR_LINK)
+
+    assert offered == [("synthetic", CONNECTOR_LINK)]
+    assert [command.argv for command in commands] == ([[str(binary), CONNECTOR_LINK]] if outcome == b"fallback" else [])
+    log = (tmp_path / "diagnostics" / "claude-links.log").read_text(encoding="utf-8")
+    assert "activation-received" in log
+    assert "google-activation" not in log
+    assert "claude://" not in log and "synthetic" not in log
+
+
+@pytest.mark.parametrize("link", [GOOGLE_LINK, CONNECTOR_LINK])
+@pytest.mark.parametrize("outcome", [b"failed", b""])
+def test_relay_failure_does_not_dispatch_the_link_to_another_profile(outcome, link, tmp_path, monkeypatch):
+    monkeypatch.setattr(claude_links, "data_root", lambda: tmp_path)
+    monkeypatch.setattr(claude_links, "server_name", lambda: "synthetic")
+    monkeypatch.setattr(claude_links, "send_to_relay", lambda *args: outcome)
     monkeypatch.setattr(claude_links, "find_binary", lambda *_: pytest.fail("Unexpected default launch"))
+    monkeypatch.setattr(claude_links, "start_claude_desktop", lambda *_: pytest.fail("Unexpected default launch"))
     with pytest.raises(OSError, match="could not be delivered"):
-        claude_links.forward_link(GOOGLE_LINK)
+        claude_links.forward_link(link)
 
 
 @pytest.mark.parametrize("link", ["https://claude.ai/", 'claude://login/google-auth?code=" --login', "claude://"])

@@ -33,11 +33,13 @@ def test_forward_link_routes_through_the_relay_or_falls_back(tmp_path):
               patch.object(claude_links, "client_environment", return_value={})):
             claude_links.forward_link(link)
         assert start.call_args.args[0].argv == [str(client), link]
-        # Links that are not the Google return skip the relay entirely.
-        with (patch.object(claude_links, "send_to_relay") as relay, patch.object(claude_links, "find_binary", return_value=client),
+        # Links that are not the Google return are offered to the relay too.
+        with (patch.object(claude_links, "send_to_relay", return_value=b"fallback") as relay,
+              patch.object(claude_links, "find_binary", return_value=client),
               patch.object(claude_links, "client_environment", return_value={})):
             claude_links.forward_link("claude://open/chat")
-        relay.assert_not_called()
+        relay.assert_called_once_with("n", "claude://open/chat")
+        assert start.call_args.args[0].argv == [str(client), "claude://open/chat"]
 
 
 def test_profile_link_needs_a_claude_desktop_profile(tmp_path):
