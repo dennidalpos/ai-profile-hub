@@ -243,3 +243,12 @@ Hub does not route `antigravity://` or `antigravity-ide://` links. For the accou
 - MCP support inherited from VS Code in the IDE: a loopback address first, with `https://vscode.dev/redirect` as the fallback, which waits for a protocol link. That fallback could reach the wrong profile.
 
 The registered link commands carry no `--user-data-dir`, so the link of the success page is expected to open or focus the default profile's window after a profile has signed in. A live sign-in is still needed to confirm that, and to see which IDE path is used.
+
+### Release notes
+
+This closes the gaps left on 2026-12-15 and 2026-12-20. No entry requires a change in Hub.
+
+- [Codex changelog](https://learn.chatgpt.com/docs/changelog), whole page searched: the newest desktop entry is 26.1209 (10 December). The builds 26.1210 to 26.1222 have no entry, so the changes in the installed 26.1215.9514.0 are unknown.
+- [Claude Code changelog](https://code.claude.com/docs/en/changelog), through 2.1.355: 2.1.342 to 2.1.344 are not listed. 2.1.352 fixes Claude Desktop sessions overwriting the signed-in account in `~/.claude.json`, which could switch a terminal session outside Hub to another account; the installed 2.1.351 predates the fix. Hub profiles set `CLAUDE_CONFIG_DIR`. 2.1.354 fixes logouts caused by a leftover `.oauth_refresh.lock` folder.
+- [Antigravity changelog](https://antigravity.google/changelog), with the collapsed lists: App 2.42.0 fixes conversation summaries being overwritten when the command line runs beside the desktop app; 2.41.2 fixes unexpected sign-outs. CLI 1.5.28 adds `agy login` and `agy logout`, with `--status` for the sign-in state. The newest CLI entry is 1.5.30, so the changes in the installed 1.6.2 are unknown. IDE 2.10.0 lists nothing about links, sign-in or folders.
+- [Claude changelog](https://claude.com/changelog), 24 November to 22 December: nothing about the Windows package, data folders, `claude://` links or `--user-data-dir`. The installed Claude Desktop 19.56994.0.0 is not mentioned.
