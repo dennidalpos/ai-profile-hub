@@ -256,3 +256,19 @@ This closes the gaps left on 2026-12-15 and 2026-12-20. No entry requires a chan
 ### Codex CLI from WinGet
 
 Codex CLI 0.179.0 is installed by WinGet on this machine (Windows records 18 December as the install date), so the 2026-12-20 statement that `codex` was not installed was wrong. The command does not exist: WinGet installed the `OpenAI.Codex` package as a portable folder under `%LOCALAPPDATA%\Microsoft\WinGet\Packages`, whose program is named `codex-x86_64-pc-windows-msvc.exe`, with no `codex.exe` and no entry in `WinGet\Links`. Hub now looks in that folder after the other places, and `find_binary` resolves the Codex CLI to that program, which reports `codex-cli 0.179.0`.
+
+## Live launches of the desktop clients on 2026-12-22
+
+With the owner's consent each client was started once on Windows 11 26300 from the source at `5174c78`, through `open_profile`, with a new profile in a temporary store and without signing in. The owner's Hub and Claude windows stayed open during the test. This replaces the static check of 2026-12-20.
+
+| Client | Version | Running detected after | Processes | Quit |
+|---|---|---|---|---|
+| Codex desktop (Store) | 26.1215.9514.0 | 6.0 s | 20 | 11.0 s |
+| Antigravity App | 2.42.0 | 0.6 s | 8 | 2.0 s |
+| Antigravity IDE | 2.10.0 | 0.6 s | 8 | 2.0 s |
+| Claude Desktop (Store) | 19.56994.0.0 | 1.3 s | 7 | 10.3 s |
+
+- Every process that carries `--user-data-dir` pointed to the temporary profile, and each client wrote its data there.
+- **Quit** (`ProfileService.quit_profile`) ended every process of the profile. None refused and none was force closed; the Antigravity App helper that ignored the request on version 2.40 did not appear again. Codex and Claude needed the second step, the session-end messages.
+- No client process that was running before a launch ended during it, no `CODEX_*` value was left in `HKCU\Environment`, and the `claude`, `antigravity` and `antigravity-ide` link handlers still start the same programs.
+- Not verified: signing in, link returns to a real client, several profiles of one product at once, the Codex CLI and `agy`, and the packaged EXE, which was not rebuilt.
