@@ -232,3 +232,14 @@ The development pins moved to the newest releases on PyPI: Nuitka 4.4.1 to 4.4.4
 ### Codex desktop logs
 
 Codex desktop 26.1215.9514.0 always writes its `codex-desktop-*.log` files under `%LOCALAPPDATA%\Codex\Logs`, in a folder shared by every Hub profile and by the app started outside Hub. The app's bundled JavaScript builds that path from the `LOCALAPPDATA` variable; it contains no log folder variable, no switch and no `setAppLogsPath` call, and `CODEX_MAX_LOG_LEVEL` changes only how much is written. Overriding `LOCALAPPDATA` for the client would, from reading the code, also move its bundled tools and workspaces and hide the Chrome integration and other installed apps, so Hub does not do it. This was a static check: no log was opened and the override was not tried.
+
+### Antigravity sign-in and MCP returns
+
+Hub does not route `antigravity://` or `antigravity-ide://` links. For the account sign-in it does not need to. Read from the installed files of App 2.42.0 and IDE 2.10.0 and from the [MCP documentation](https://antigravity.google/docs/mcp), without a live sign-in:
+
+- Account sign-in, App: the browser returns to `http://localhost:<port>/auth/callback`, opened by the instance that asked. The success page then opens `antigravity://oauth-success`.
+- Account sign-in, IDE: the same pattern, with a listener on `127.0.0.1` and `/oauth-callback`. The success page then opens an `antigravity-ide://` link.
+- MCP authorization, App and the IDE's agent: the documentation describes a page on `antigravity.google` that shows a code to paste. The App's language server also has an `enable-mcp-oauth-redirect` flag for a browser redirect; whether it is on was not determined.
+- MCP support inherited from VS Code in the IDE: a loopback address first, with `https://vscode.dev/redirect` as the fallback, which waits for a protocol link. That fallback could reach the wrong profile.
+
+The registered link commands carry no `--user-data-dir`, so the link of the success page is expected to open or focus the default profile's window after a profile has signed in. A live sign-in is still needed to confirm that, and to see which IDE path is used.
