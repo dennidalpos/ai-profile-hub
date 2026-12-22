@@ -148,7 +148,8 @@ While the Hub window is open on Windows, Hub registers **AI Profile Hub Claude L
 
 1. A pending **Sign in** from Hub keeps priority: its return goes to the profile that asked, as described below.
 2. Any other link goes to the Hub desktop profile of that product whose client is running. When several are running, Hub asks which one should receive it; the link carries an authorization for that account, so cancel if you are unsure. When none is running, the link opens the default app as before. If Hub cannot read the process list, the link is not opened anywhere; start the sign-in again.
-3. With several Hub windows open, one window receives the links of a product; when it closes or crashes, another open window takes over within a few seconds. When the last window closes, Hub removes the entries it registered, including any left by a Hub that was closed by force. An entry you registered yourself with `--register-claude-links` or `--register-codex-links` is kept.
+3. With several Hub windows open, one window receives the links of a product; when it closes or crashes, another open window takes over within a few seconds. When the last window closes, Hub removes the entries it registered, including any left by a Hub that was closed by force. An entry you registered yourself with `--register-claude-links` or `--register-codex-links` is kept, also when you register it while Hub is open.
+4. After **Restore original link handlers** in Settings, no open Hub window registers the entries again when it takes over. After the next start of Hub they are registered again, but only once the window that received the links has closed. The window where you chose the restore does not take over again by itself. A **Sign in** from Hub can still add an entry until that sign-in ends.
 
 Windows does not let an application choose itself as the default. Assign the `CLAUDE`, `CODEX` and `CHATGPT` link types to these entries once under **Settings → Apps → Default apps**; Hub shows a reminder in its status bar until you do. The entries are listed only while Hub is open. Windows keeps your choice when Hub closes and uses it again when Hub reopens. While Hub is closed, links open the default apps.
 
@@ -158,7 +159,7 @@ Some connectors finish their authorization on the provider's website and send no
 
 ### Google sign-in for Claude Desktop on Windows
 
-The permanent link handler is opt-in. To register it once, run `./ai-profile-hub.exe --register-claude-links` in PowerShell. In the Windows Default apps page that opens, assign the `CLAUDE` link type to **AI Profile Hub Claude Links**. After registration, open the EXE normally, including after moving or updating it. Hub updates its own registered path at startup and Windows retains your default-app choice.
+The permanent link handler is opt-in. To register it once, run `./ai-profile-hub.exe --register-claude-links` in PowerShell. In the Windows Default apps page that opens, assign the `CLAUDE` link type to **AI Profile Hub Claude Links**. After registration, open the EXE normally, including after moving or updating it. The Hub window that receives the links updates the registered path to its own EXE, and Windows retains your default-app choice.
 
 Select one Claude Desktop profile and choose **Sign in**. Keep Hub open, choose **Continue with Google** in Claude, then allow Chrome to open the link. Hub routes the next Google return to the selected profile for up to five minutes. Closing Hub or using the route ends the handoff. Other Claude links follow the rules under **Browser returns and connector authorizations on Windows**. Windows keeps your link-handler choice until you select Claude again under **Settings → Apps → Default apps**.
 

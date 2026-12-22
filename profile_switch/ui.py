@@ -15,7 +15,7 @@ from PySide6.QtWidgets import (QApplication, QButtonGroup, QComboBox, QDialog, Q
 from .app import ERRORS
 from .catalog import SERVICES, TARGETS
 from . import claude_links, codex_links, shortcuts
-from .claude_links import ClaudeSignInRelay, forward_profile_link, handler_selected, log_event, refresh_handler_command, server_name
+from .claude_links import LINK_HANDLERS_SETTING, ClaudeSignInRelay, forward_profile_link, handler_selected, log_event, server_name
 from .launch import ClientRunningError, browser_path, executable
 from .qt_support import (scaled, FlowLayout, NavigationButton, ProfileModel, ProgressRelay, RowDelegate, StatusPillDelegate, Worker, apply_theme, fit_combo)
 from .services import Availability, ProfileService
@@ -26,9 +26,8 @@ from .transfer import EXPORT, IMPORT, TransferCancelled, format_size
 STARTUP_DELAY_MS = 2500
 READY_MESSAGE = "Select a profile to open it. Account identity is verified in the client."
 APP_ICON = Path(__file__).with_name("assets") / "app-icon.svg"
-# Products whose link handler Hub registered, shared by all Hub windows. The window that receives the links of a
-# product removes its handler when it closes; after a crash the next window that receives them does.
-LINK_HANDLERS_SETTING = "link-handlers-created"
+# Set while the user wants the original link handlers back, until the next Hub start; shared by all Hub windows.
+LINKS_RESTORED_SETTING = "link-handlers-restored"
 LINK_MODULES = {"claude": claude_links, "codex": codex_links}
 LINK_RETRY_MS = 3000
 from .ui_editor import ProfileEditor
@@ -819,7 +818,8 @@ class Launcher(QMainWindow):
     def arm_sign_in(self, key, profile_id):
         """Route the next return of this product to the profile; False when another Hub window receives the links.
 
-        The relay comes first: only the window that holds it may register or remove the handler.
+        The relay comes first: only the window that holds it may register or remove the handler. A handler created
+        here is recorded like any other of Hub, so it stays if the user registers it before the sign-in ends.
         """
         module = LINK_MODULES[key]
         relay = None
@@ -828,12 +828,14 @@ class Launcher(QMainWindow):
             relay = self.link_relay(key)
             if relay.start():
                 created = module.ensure_handler()
-                armed = relay.arm(profile_id, module.unregister_handler if created else None)
+                if created:
+                    self.record_handler(key, True)
+                armed = relay.arm(profile_id, (lambda: self.remove_handler(key)) if created else None)
         except ERRORS:
             pass
         if relay is not None and not armed:
             if created:
-                drop_handler(module.unregister_handler)
+                drop_handler(lambda: self.withdraw_handler(key))
             relay.release_if_idle()
         return armed
 
@@ -842,8 +844,14 @@ class Launcher(QMainWindow):
 
         One Hub window receives the links of a product. It registers the link handler and removes it when it closes;
         a handler that was already registered (for example with --register-claude-links) is kept. The other windows
-        leave the handler alone and keep trying to take over.
+        leave the handler alone and keep trying to take over. A new start ends an earlier restore of the original
+        handlers: the entries are registered again once no older window receives the links, by this window or by
+        another open one that still tries to take over.
         """
+        try:
+            self.store.save_setting(LINKS_RESTORED_SETTING, "")
+        except ERRORS as error:
+            log_event(f"link-restore-reset-failed {type(error).__name__}")
         self.claim_links()
         if self.links_owned != set(LINK_MODULES):
             self.link_timer.start()
@@ -860,15 +868,25 @@ class Launcher(QMainWindow):
             created = False
             try:
                 relay = self.link_relay(key)
+                # After a restore only a handler the user registered is served, not one of a pending sign-in.
+                if self.links_restored() and (relay.cleanup or not module.registered(module.APP_NAME)):
+                    continue
                 if not relay.listen():
                     continue
                 created = module.ensure_handler()
-                if created or relay.cleanup:  # A handler created for a pending sign-in now stays until Hub closes.
+                if created:
                     self.record_handler(key, True)
-                    relay.cleanup = None
+                    if self.links_restored():
+                        # Another window restored the links since the check above and may have removed the handler
+                        # before it was registered here. restore_links sets the flag first, so one of the two sees it.
+                        self.withdraw_handler(key)
+                        relay.persistent = False
+                        relay.release_if_idle()
+                        continue
+                relay.cleanup = None  # A handler created for a pending sign-in now stays until Hub closes.
             except ERRORS as error:
                 if created:
-                    drop_handler(module.unregister_handler)
+                    drop_handler(lambda key=key: self.withdraw_handler(key))
                 if relay is not None:
                     relay.persistent = False
                     relay.release_if_idle()
@@ -876,6 +894,10 @@ class Launcher(QMainWindow):
                     self.links_failed.add(key)
                     log_event(f"link-routing-failed {key} {type(error).__name__}")
                 continue
+            try:
+                module.refresh_handler_command()  # Only the window that receives the links may change the path.
+            except OSError as error:
+                log_event(f"handler-path-update-failed {type(error).__name__} winerror={getattr(error, 'winerror', None)}")
             self.links_owned.add(key)
             self.links_failed.discard(key)
             claimed = True
@@ -886,6 +908,9 @@ class Launcher(QMainWindow):
             self.statusBar().showMessage(
                 "To return sign-ins and connector authorizations to your profiles, choose AI Profile Hub Claude Links "
                 "and AI Profile Hub Codex Links in Windows Default apps.")
+
+    def links_restored(self):
+        return bool(self.store.setting(LINKS_RESTORED_SETTING))
 
     def created_handlers(self):
         return {key for key in self.store.setting(LINK_HANDLERS_SETTING).split(",") if key}
@@ -898,6 +923,16 @@ class Launcher(QMainWindow):
 
         self.store.change_setting(LINK_HANDLERS_SETTING, change)
 
+    def withdraw_handler(self, key):
+        """Remove this product's handler and its record, also when it was not recorded yet."""
+        LINK_MODULES[key].unregister_handler()
+        self.record_handler(key, False)
+
+    def remove_handler(self, key):
+        """Remove this product's handler if it is still Hub's; one the user has registered meanwhile stays."""
+        if key in self.created_handlers():
+            self.withdraw_handler(key)
+
     def stop_link_routing(self):
         """Remove the link handlers Hub registered for the products this window receives.
 
@@ -906,9 +941,7 @@ class Launcher(QMainWindow):
         self.link_timer.stop()
         for key in sorted(self.links_owned):
             try:
-                if key in self.created_handlers():
-                    LINK_MODULES[key].unregister_handler()
-                    self.record_handler(key, False)
+                self.remove_handler(key)
             except ERRORS:
                 pass  # Still recorded, so the next window that receives the links removes it.
         self.links_owned.clear()
@@ -1187,17 +1220,33 @@ class Launcher(QMainWindow):
     def restore_links(self, _checked=False):
         if self.busy or self.closing or self.starting:
             return
-        # The user wants the original apps back: this window does not register the handlers again by itself.
+        # The user wants the original apps back: this window does not register the handlers again by itself, and the
+        # flag keeps the other windows from doing it when they take over.
         retrying = self.link_timer.isActive()
         self.link_timer.stop()
-        owned = sorted(self.links_owned)
 
         def restore():
-            claude_links.unregister_handler()
-            codex_links.unregister_handler()
-            for key in owned:
-                self.record_handler(key, False)
-            claude_links.open_default_apps_page()
+            try:
+                self.store.save_setting(LINKS_RESTORED_SETTING, "1")  # Before the removal, see claim_links.
+                for key in LINK_MODULES:
+                    self.withdraw_handler(key)
+            except ERRORS:
+                try:
+                    self.store.save_setting(LINKS_RESTORED_SETTING, "")
+                except ERRORS:
+                    pass  # The next Hub start clears it; the first error is the one to report.
+                raise
+            try:
+                claude_links.open_default_apps_page()
+            except ERRORS as error:  # The handlers are gone, so the restore itself stands.
+                return OSError(f"Hub entries removed, but Windows Default apps could not be opened: {error}")
+            return None
+
+        def restored(page_error):
+            if page_error is None:
+                self.statusBar().showMessage(message)
+            else:
+                self.report_error(page_error)
 
         def failed(error):
             if retrying:
@@ -1205,8 +1254,7 @@ class Launcher(QMainWindow):
             self.report_error(error)
 
         message = "Hub entries removed. In Default apps, confirm CLAUDE, CODEX and CHATGPT point to the original apps."
-        self.mutate("Restoring link handlers…", restore, lambda _result: self.statusBar().showMessage(message),
-                    on_error=failed)
+        self.mutate("Restoring link handlers…", restore, restored, on_error=failed)
 
     def reset_browser(self):
         self.check_browser(self.store.clear_browser)
@@ -1291,11 +1339,6 @@ def run(smoke_test=False):
         print("The application icon could not be loaded.", file=sys.stderr)
         return 1
     if sys.platform == "win32" and not smoke_test:
-        try:
-            refresh_handler_command()
-            codex_links.refresh_handler_command()
-        except OSError as error:
-            log_event(f"handler-path-update-failed {type(error).__name__} winerror={getattr(error, 'winerror', None)}")
         window.start_link_routing()
     window.show()
     if smoke_test:

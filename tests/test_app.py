@@ -1,11 +1,13 @@
 """Entry point branches of profile_switch.app, run on every platform by patching sys.platform."""
 
+from contextlib import closing
 import sqlite3
 from unittest.mock import MagicMock, patch
 
 import pytest
 
 from profile_switch import app, claude_links, codex_links
+from profile_switch.store import Store
 
 
 @pytest.fixture
@@ -51,6 +53,38 @@ def test_register_and_unregister_flags(win32):
             register.assert_called_once_with()
         with patch.object(module, "register_handler", side_effect=OSError("denied")):
             assert app.main([flag]) == 1
+
+
+@pytest.mark.parametrize("flag, module, kept", [("--register-claude-links", claude_links, "codex"),
+                                                ("--register-codex-links", codex_links, "claude")])
+def test_a_registered_handler_becomes_the_users(win32, tmp_path, capsys, flag, module, kept):
+    root = tmp_path / "data"
+    with patch.object(claude_links, "data_root", return_value=root), patch.object(module, "register_handler") as register:
+        assert app.main([flag]) == 0
+        assert not root.exists()  # Nothing is created without Hub data.
+        store = Store(root)
+        store.save_setting(claude_links.LINK_HANDLERS_SETTING, "claude,codex")
+        register.side_effect = OSError("denied")
+        assert app.main([flag]) == 1 and store.setting(claude_links.LINK_HANDLERS_SETTING) == "claude,codex"
+        register.side_effect = None
+        capsys.readouterr()
+        assert app.main([flag]) == 0 and store.setting(claude_links.LINK_HANDLERS_SETTING) == kept
+        assert capsys.readouterr().err == ""
+        with patch.object(claude_links.sqlite3, "connect", side_effect=sqlite3.OperationalError("locked")):
+            assert app.main([flag]) == 0
+        assert "is registered, but" in capsys.readouterr().err
+
+
+def test_registering_a_handler_does_not_upgrade_an_older_database(win32, tmp_path, capsys):
+    database = tmp_path / "profiles.sqlite3"
+    with closing(sqlite3.connect(database)) as db, db:
+        db.execute("PRAGMA user_version = 1")
+        db.execute("CREATE TABLE profiles (id TEXT PRIMARY KEY)")
+    before = database.read_bytes()
+    with patch.object(claude_links, "data_root", return_value=tmp_path), patch.object(claude_links, "register_handler"):
+        assert app.main(["--register-claude-links"]) == 0
+    assert database.read_bytes() == before and list(tmp_path.iterdir()) == [database]
+    assert capsys.readouterr().err == ""
 
 
 @pytest.mark.parametrize("argv", [["--login"], ["--smoke-test", "--session", "x"]])

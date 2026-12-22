@@ -11,6 +11,16 @@ from .store import Store, data_root
 ERRORS = (OSError, ValueError, sqlite3.Error, subprocess.SubprocessError)
 
 
+def keep_registered(key, product):
+    """Make the handler that was just registered the user's own; a failure does not undo the registration."""
+    from .claude_links import keep_handler
+    try:
+        keep_handler(key)
+    except ERRORS as error:
+        print(f"The {product} link handler is registered, but closing an open Hub may remove it: {error}\n"
+              "Close Hub and run this command again.", file=sys.stderr)
+
+
 def main(argv=None):
     argv = sys.argv[1:] if argv is None else argv
     if argv and argv[0] == "--claude-link":
@@ -66,6 +76,7 @@ def main(argv=None):
         except OSError as error:
             print(f"Could not register the Codex link handler: {error}", file=sys.stderr)
             return 1
+        keep_registered("codex", "Codex")
         return 0
     if getattr(options, "register_claude_links", False):
         from .claude_links import register_handler
@@ -74,6 +85,7 @@ def main(argv=None):
         except OSError as error:
             print(f"Could not register the Claude link handler: {error}", file=sys.stderr)
             return 1
+        keep_registered("claude", "Claude")
         return 0
     if options.login and not options.session:
         parser.error("--login requires --session")

@@ -2,6 +2,7 @@
 """Interaction and responsiveness tests with synthetic profiles and clients."""
 
 from pathlib import Path
+import sqlite3
 import subprocess
 import sys
 from threading import Event, Semaphore, get_ident
@@ -600,6 +601,8 @@ def windows_sign_in(window, monkeypatch):
     monkeypatch.setattr(codex_links, "server_name", lambda: "codex-test")
     monkeypatch.setattr(ui.claude_links, "ensure_handler", lambda: calls.created.append("claude") or True)
     monkeypatch.setattr(codex_links, "ensure_handler", lambda: calls.created.append("codex") or True)
+    monkeypatch.setattr(ui.claude_links, "refresh_handler_command", lambda: None)
+    monkeypatch.setattr(codex_links, "refresh_handler_command", lambda: None)
     monkeypatch.setattr(ui, "handler_selected", lambda: False)
     monkeypatch.setattr(codex_links, "handler_selected", lambda: False)
     monkeypatch.setattr(ui.claude_links, "open_default_apps", lambda: calls.default_apps.append("claude"))
@@ -611,7 +614,7 @@ def test_claude_sign_in_arms_the_relay_and_points_to_default_apps(window, window
     profile = saved(window, "claude", "Desktop account", "desktop")
     window.launch_finished([sign_in_result(profile)], claude_sign_in=True, login=True)
     assert window.claude_relay.armed == [profile.id]
-    assert window.claude_relay.cleanup is ui.claude_links.unregister_handler
+    assert window.store.setting(ui.LINK_HANDLERS_SETTING) == "claude"
     assert windows_sign_in.default_apps == ["claude"]
     assert "CLAUDE link type" in window.result_text.text()
     assert window.codex_relay is None
@@ -621,7 +624,7 @@ def test_codex_sign_in_arms_the_relay_and_points_to_default_apps(window, windows
     profile = saved(window, "chatgpt", "Codex account", "desktop")
     window.launch_finished([sign_in_result(profile)], login=True)
     assert window.codex_relay.armed == [profile.id]
-    assert window.codex_relay.cleanup is codex_links.unregister_handler
+    assert window.store.setting(ui.LINK_HANDLERS_SETTING) == "codex"
     assert windows_sign_in.default_apps == ["codex"]
     assert "CODEX and CHATGPT link types" in window.result_text.text()
     assert window.claude_relay is None
@@ -1026,7 +1029,7 @@ def test_closing_hub_during_the_check_fails_the_link(window, qtbot, slow_check, 
 def hubs(window, qtbot, tmp_path, monkeypatch):
     """Hub windows that share one store, one fake registry and the real relays under names of their own."""
     names = {key: f"hub-test-{key}-{uuid4().hex}" for key in ("claude", "codex")}  # Short for macOS.
-    case = SimpleNamespace(registry=set(), changes=[], logged=[], names=names, store=window.store, clients=[])
+    case = SimpleNamespace(registry=set(), changes=[], refreshed=[], logged=[], names=names, store=window.store, clients=[])
     monkeypatch.setattr(ui, "sys", SimpleNamespace(platform="win32", argv=[]))
     monkeypatch.setattr(ui.claude_links, "data_root", lambda: tmp_path)
     monkeypatch.setattr(ui, "log_event", case.logged.append)
@@ -1047,6 +1050,7 @@ def hubs(window, qtbot, tmp_path, monkeypatch):
         monkeypatch.setattr(module, "registered", lambda _name: key in case.registry)
         monkeypatch.setattr(module, "register_handler", register)
         monkeypatch.setattr(module, "unregister_handler", unregister)
+        monkeypatch.setattr(module, "refresh_handler_command", lambda: case.refreshed.append(key))
         monkeypatch.setattr(module, "open_default_apps", lambda: None)
 
     fake_registry("claude", ui.claude_links)
@@ -1208,6 +1212,194 @@ def test_a_failed_restore_keeps_trying_to_take_over(hubs, qtbot, monkeypatch):
     assert not second.link_timer.isActive()
     qtbot.waitUntil(lambda: not second.busy)
     assert second.link_timer.isActive() and "registry locked" in second.error_message.text()
+    assert not second.links_restored() and hubs.created() == "claude,codex"
+
+
+def restore(window, qtbot):
+    window.restore_links()
+    qtbot.waitUntil(lambda: not window.busy)
+
+
+def test_no_window_registers_restored_links_again_until_hub_starts(hubs, qtbot):
+    first, second, third = hubs.open(), hubs.open(), hubs.open()
+    restore(second, qtbot)
+    assert not hubs.registry and hubs.created() == ""
+    hubs.close(first)
+    changes = list(hubs.changes)
+    third.claim_links()
+    assert hubs.changes == changes  # Not even for a moment.
+    assert not hubs.registry and not third.links_owned and third.link_timer.isActive()
+    assert not third.claude_relay.server.isListening()
+    fourth = hubs.open()
+    assert fourth.links_owned == {"claude", "codex"} == hubs.registry
+    hubs.close(fourth)
+    third.claim_links()  # The start ended the restore for the windows that were already open too.
+    assert third.links_owned == {"claude", "codex"} == hubs.registry
+
+
+def test_a_restore_during_a_takeover_is_not_undone(hubs, qtbot, monkeypatch):
+    first, second = hubs.open(), hubs.open()
+    second.link_timer.stop()
+    hubs.close(first)
+    third = hubs.open(start=False)
+    register = ui.claude_links.register_handler
+
+    def restore_first(open_settings=True):
+        restore(third, qtbot)
+        register(open_settings)
+
+    monkeypatch.setattr(ui.claude_links, "register_handler", restore_first)
+    second.claim_links()
+    assert third.links_restored() and not hubs.registry and hubs.created() == ""
+    assert not second.links_owned and not second.claude_relay.server.isListening()
+
+
+def test_after_a_restore_only_a_handler_of_the_user_is_taken_over(hubs, qtbot):
+    first, second = hubs.open(), hubs.open()
+    second.link_timer.stop()
+    restore(first, qtbot)
+    hubs.registry.add("codex")  # Registered by the user.
+    hubs.close(first)
+    profile = saved(second, "claude", "A", "desktop")
+    second.launch_finished([sign_in_result(profile)], claude_sign_in=True, login=True)
+    assert "claude" in hubs.registry  # An explicit sign-in still registers its temporary handler.
+    second.claim_links()
+    assert second.links_owned == {"codex"} and hubs.created() == "claude" and hubs.registry == {"claude", "codex"}
+    second.claude_relay.expire()
+    assert hubs.registry == {"codex"}
+    hubs.close(second)
+    assert hubs.registry == {"codex"}
+
+
+def test_a_handler_registered_by_the_user_after_a_restore_elsewhere_is_kept(hubs, qtbot):
+    first, second = hubs.open(), hubs.open()
+    restore(second, qtbot)
+    hubs.registry.add("claude")
+    hubs.close(first)
+    assert hubs.registry == {"claude"}
+
+
+def test_a_handler_the_user_registers_while_hub_is_open_is_kept(hubs, monkeypatch):
+    monkeypatch.setattr(ui.claude_links, "data_root", lambda: hubs.store.root)
+    window = hubs.open()
+    ui.claude_links.keep_handler("claude")
+    assert hubs.created() == "codex"
+    hubs.close(window)
+    assert hubs.registry == {"claude"}
+
+
+def arm(window, key):
+    service = {"claude": "claude", "codex": "chatgpt"}[key]
+    assert window.arm_sign_in(key, saved(window, service, "Sign-in", "desktop").id)
+
+
+@pytest.mark.parametrize("key", ["claude", "codex"])
+@pytest.mark.parametrize("closing", [False, True])
+@pytest.mark.parametrize("kept", [False, True])
+def test_a_sign_in_ends_without_the_handler_the_user_registered(hubs, monkeypatch, key, closing, kept):
+    monkeypatch.setattr(ui.claude_links, "data_root", lambda: hubs.store.root)
+    window = hubs.open(start=False)
+    arm(window, key)
+    assert hubs.registry == {key} and hubs.created() == key
+    if kept:
+        ui.claude_links.keep_handler(key)
+    if closing:
+        hubs.close(window)
+    else:
+        window.link_relay(key).expire()
+    assert hubs.registry == ({key} if kept else set()) and hubs.created() == ""
+
+
+@pytest.mark.parametrize("key", ["claude", "codex"])
+def test_taking_over_during_a_sign_in_keeps_a_handler_the_user_registered(hubs, monkeypatch, key):
+    monkeypatch.setattr(ui.claude_links, "data_root", lambda: hubs.store.root)
+    window = hubs.open(start=False)
+    arm(window, key)
+    ui.claude_links.keep_handler(key)
+    window.start_link_routing()
+    assert window.links_owned == {"claude", "codex"} and key not in hubs.created()
+    window.link_relay(key).expire()
+    hubs.close(window)
+    assert hubs.registry == {key} and hubs.created() == ""
+
+
+def test_a_sign_in_after_a_restore_leaves_nothing_behind(hubs, qtbot):
+    window = hubs.open()
+    restore(window, qtbot)
+    arm(window, "claude")
+    assert hubs.registry == {"claude"} and hubs.created() == "claude"
+    window.claude_relay.expire()
+    assert not hubs.registry and hubs.created() == ""
+    assert window.arm_sign_in("claude", "again")
+    hubs.close(window)
+    assert not hubs.registry and hubs.created() == ""
+
+
+@pytest.mark.parametrize("step", ["record", "arm"])
+def test_a_failed_sign_in_leaves_no_handler_and_no_record(hubs, monkeypatch, step):
+    window = hubs.open(start=False)
+    if step == "record":
+        change = hubs.store.change_setting
+        attempts = Mock(side_effect=[sqlite3.OperationalError("locked"), None])
+        monkeypatch.setattr(hubs.store, "change_setting", lambda *args: attempts() or change(*args))
+    else:
+        monkeypatch.setattr(window.link_relay("claude"), "arm", Mock(side_effect=OSError("socket")))
+    assert not window.arm_sign_in("claude", "any")
+    assert hubs.changes == ["+claude", "-claude"] and hubs.created() == ""
+    assert not window.claude_relay.server.isListening()
+
+
+def test_a_sign_in_that_cannot_read_the_record_leaves_it_to_the_next_owner(hubs, monkeypatch):
+    window = hubs.open(start=False)
+    arm(window, "claude")
+    with monkeypatch.context() as patched:
+        patched.setattr(hubs.store, "setting", Mock(side_effect=sqlite3.OperationalError("locked")))
+        window.claude_relay.expire()
+    assert not window.claude_relay.server.isListening()
+    assert hubs.registry == {"claude"} and hubs.created() == "claude"
+    owner = hubs.open()
+    hubs.close(owner)
+    assert not hubs.registry and hubs.created() == ""
+
+
+def test_a_restore_stands_when_default_apps_cannot_be_opened(hubs, qtbot, monkeypatch):
+    _first, second = hubs.open(), hubs.open()
+    monkeypatch.setattr(ui.claude_links, "open_default_apps_page", Mock(side_effect=OSError("no settings app")))
+    restore(second, qtbot)
+    assert "no settings app" in second.error_message.text()
+    assert second.links_restored() and not second.link_timer.isActive()
+    assert not hubs.registry and hubs.created() == ""
+
+
+def test_only_the_window_that_receives_the_links_updates_the_path(hubs):
+    first, second = hubs.open(), hubs.open()
+    assert hubs.refreshed == ["claude", "codex"]
+    hubs.close(first)
+    second.claim_links()
+    assert hubs.refreshed == ["claude", "codex"] * 2
+
+
+def test_a_failed_path_update_does_not_stop_the_routing(hubs, monkeypatch):
+    monkeypatch.setattr(ui.claude_links, "refresh_handler_command", Mock(side_effect=PermissionError("denied")))
+    window = hubs.open()
+    assert window.links_owned == {"claude", "codex"} and window.claude_relay.persistent
+    assert "handler-path-update-failed PermissionError winerror=None" in hubs.logged
+
+
+@pytest.mark.parametrize("smoke_test, started", [(True, 0), (False, 1)])
+def test_run_leaves_the_link_handlers_to_the_routing(hubs, monkeypatch, smoke_test, started):
+    starts = []
+    application = Mock()
+    application.exec.return_value = 0
+    launcher = Mock()
+    launcher.start_link_routing.side_effect = lambda: starts.append(1)
+    launcher.windowIcon.return_value.pixmap.return_value.isNull.return_value = False
+    monkeypatch.setattr(ui, "QApplication", Mock(instance=lambda: application))
+    monkeypatch.setattr(ui, "QTimer", Mock())
+    monkeypatch.setattr(ui, "Store", Mock())
+    monkeypatch.setattr(ui, "Launcher", Mock(return_value=launcher))
+    assert ui.run(smoke_test=smoke_test) == 0
+    assert len(starts) == started and not hubs.refreshed and not hubs.changes
 
 
 def test_closing_stops_the_attempts_to_take_over(hubs, qtbot):
@@ -1267,7 +1459,7 @@ def test_taking_over_during_a_sign_in_keeps_its_handler(hubs):
     window = hubs.open(start=False)
     profile = saved(window, "claude", "A", "desktop")
     window.launch_finished([sign_in_result(profile)], claude_sign_in=True, login=True)
-    assert hubs.registry == {"claude"} and hubs.created() == ""
+    assert hubs.registry == {"claude"} and hubs.created() == "claude"
     window.start_link_routing()
     assert window.claude_relay.pending and hubs.created() == "claude,codex"
     window.claude_relay.expire()

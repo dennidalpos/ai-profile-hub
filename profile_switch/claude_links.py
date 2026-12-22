@@ -1,6 +1,6 @@
 """Windows Claude links and the short-lived handoff to a Hub profile."""
 
-from contextlib import ExitStack
+from contextlib import ExitStack, closing
 from datetime import datetime, UTC
 import os
 import re
@@ -22,6 +22,9 @@ PROG_ID = "AIProfileHub.ClaudeLink"
 CAPABILITIES = r"Software\AIProfileHub\ClaudeLinks\Capabilities"
 REGISTERED_APPLICATIONS = r"Software\RegisteredApplications"
 COMMAND_KEY = rf"Software\Classes\{PROG_ID}\shell\open\command"
+# Products whose link handler Hub registered, shared by all Hub windows. The window that receives the links of a
+# product removes its handler when it closes; after a crash the next window that receives them does.
+LINK_HANDLERS_SETTING = "link-handlers-created"
 SIGN_IN_SECONDS = 300
 ROUTE_SECONDS = 10  # Below the 12 s that send_to_relay waits for its answer.
 MAX_LINK_BYTES = 8192
@@ -131,6 +134,24 @@ def register_handler(open_settings=True):
     _notify_handler_change()
     if open_settings:
         open_default_apps()
+
+
+def keep_handler(key):
+    """Note that the user registered this product's handler ("claude" or "codex"), so closing Hub keeps it.
+
+    Works on the database as it is: Store() would create or upgrade it, which a register flag must not do.
+    """
+    database = data_root() / "profiles.sqlite3"
+    if not database.is_file():
+        return
+    with closing(sqlite3.connect(database, timeout=20)) as db, db:
+        db.execute("BEGIN IMMEDIATE")
+        if not db.execute("SELECT 1 FROM sqlite_master WHERE name = 'settings'").fetchone():
+            return
+        row = db.execute("SELECT value FROM settings WHERE key = ?", (LINK_HANDLERS_SETTING,)).fetchone()
+        if row:
+            db.execute("UPDATE settings SET value = ? WHERE key = ?",
+                       (",".join(part for part in row[0].split(",") if part != key), LINK_HANDLERS_SETTING))
 
 
 def refresh_handler_command():
@@ -257,7 +278,7 @@ class ClaudeSignInRelay:
         if cleanup:
             try:
                 cleanup()
-            except OSError as error:
+            except (OSError, sqlite3.Error) as error:
                 log_event(f"handler-cleanup-failed {type(error).__name__} winerror={getattr(error, 'winerror', None)}")
 
     def deliver(self):
