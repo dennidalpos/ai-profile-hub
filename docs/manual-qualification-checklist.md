@@ -45,7 +45,9 @@ Start Hub from the Start menu, not as administrator and not from the last page o
 - [ ] In light and dark appearance, move through the list with the arrow keys and with Ctrl and the arrow keys: the accent bar marks the current row.
 - [ ] Open **More** on a web, a terminal and a desktop profile: only the actions that apply are listed, and **Remove profile…** is last.
 - [ ] Reduce the window until **Details** appears, open it and choose **Open profile** there.
+- [ ] On a low or scaled screen, choose **More**, **Import settings from original…**: the whole warning can be read, scrolling if needed, and **I understand** and the buttons stay visible.
 - [ ] With a screen reader, check the list, the **More** menu and the errors of the profile form.
+- [ ] With a screen reader, save a profile, search for a name that does not exist and copy a path in Details: each outcome is spoken once, and the path is read in full.
 - [ ] Repeat on macOS and Linux: no text is cut off and the check boxes are visible.
 
 ## Running client popup
