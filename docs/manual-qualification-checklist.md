@@ -25,7 +25,7 @@ These checks need a real machine or account and cannot be automated. Record the 
 
 ## Codex browser extension (Windows, test accounts)
 - [ ] With the Chrome plugin installed in two Codex profiles, open both and use the extension from each: record which profile reaches the browser.
-- [ ] While the browser runs `extension-host.exe` from a profile, remove that profile in Hub: the removal succeeds, and the `.deleting` folder is gone once the browser is closed and Hub is started again.
+- [ ] While the browser runs `extension-host.exe` from a profile, remove that profile in Hub: Hub deletes nothing and asks you to close all browser windows. Close them and remove the profile again: it succeeds and no `.deleting` folder is left.
 - [ ] After that removal, open another Codex profile that has the plugin, restart the browser and confirm the extension connects again.
 
 ## Link handlers with several Hub windows (Windows)

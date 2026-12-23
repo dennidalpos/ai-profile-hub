@@ -20,6 +20,9 @@
 - `setup.cmd` and `setup.sh` also build installers in `setups/installers/`, each with a desktop shortcut: a per-user Inno Setup installer on Windows (Start menu shortcut and uninstaller, no administrator rights), a `.pkg` for `/Applications` on macOS, and on Linux a `tar.gz` with a per-user `install.sh`, a `.deb` for `/opt` and an AppImage (`--install` adds the menu entry and desktop link). A missing installer tool stops the build before compiling; `--no-installer` builds only the package. `python scripts/package_installers.py fetch-appimage-tools` downloads the pinned appimagetool 1.9.1 and runtime 20251108 and checks their SHA-256. The release-candidate workflow keeps the installers with their checksums and provenance.
 
 ### Fixed
+- Windows: a Codex profile could not be removed while the browser ran its ChatGPT extension connector, and Hub only said to close the client. It now asks you to close all browser windows; nothing is deleted until then.
+- Windows: removing a Codex profile left read-only files in a hidden `.deleting` folder. They are now deleted with the profile, and earlier leftovers at the next start of Hub.
+- The error of a failed removal stayed on screen after a later removal succeeded.
 - **Launch requested** stayed in the window after you quit the client from Hub or removed the profile. That profile's entry now disappears; the entries of other profiles stay, with their errors and **Retry failed**.
 - Open lists (product and client filters, profile form, **Appearance**) cut off their last entry. They now open below the field and show every entry.
 - The accent bar of the current row stayed behind or disappeared when you moved with Ctrl and the arrow keys after clicking a column other than **Profile**.

@@ -529,6 +529,7 @@ def test_a_failed_quit_keeps_the_launch_message(window, qtbot, monkeypatch):
 
 def test_remove_clears_only_the_launch_entry_of_that_profile(window, qtbot, monkeypatch):
     first, second = window.model.profiles
+    window.report_error("Synthetic earlier failure")
     window.launch_finished([launched(first),
                             OperationResult(second.id, second.name, False, "Synthetic failure", "Try again")])
     window.select_id(first.id)
@@ -537,6 +538,7 @@ def test_remove_clears_only_the_launch_entry_of_that_profile(window, qtbot, monk
     qtbot.waitUntil(lambda: not window.busy)
     assert window.result_text.text() == f"{second.name}: Synthetic failure\nTry again"
     assert window.result_scroll.isVisible() and window.retry_button.isVisible()
+    assert not window.error_banner.isVisible()
     window.removed(second.id)
     assert not window.result_scroll.isVisible() and not window.retry_button.isVisible()
 

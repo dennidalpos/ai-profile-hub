@@ -12,7 +12,8 @@ import sys
 from uuid import uuid4
 
 from .catalog import TARGETS
-from .platform_tools import private_directory, process_arguments, profile_lock, uses_profile_directory
+from .platform_tools import (private_directory, process_arguments, profile_lock, remove_tree, runs_extension_host,
+                             uses_profile_directory)
 
 SCHEMA_VERSION = 3
 COLUMNS = "id, service, name, mode, executable, workdir"
@@ -189,9 +190,12 @@ class Store:
                                 raise OSError("Close all windows for this profile, then try again.")
                         try:
                             if pending.exists():
-                                shutil.rmtree(pending)
+                                remove_tree(pending)
                             folder.rename(pending)
                         except OSError as error:
+                            if self.browser_holds(folder):
+                                raise OSError("The browser is using the Codex extension of this profile, so nothing was "
+                                              "deleted. Close all browser windows, then try again.") from error
                             raise OSError("Could not delete the local data. Close the client and try again.") from error
                         moved = True
                     db.execute("DELETE FROM profiles WHERE id = ?", (profile.id,))
@@ -202,7 +206,14 @@ class Store:
                     except OSError:
                         pass
                 raise
-            shutil.rmtree(pending, ignore_errors=True)
+            remove_tree(pending)
+
+    @staticmethod
+    def browser_holds(folder):
+        try:
+            return runs_extension_host(process_arguments(), folder)
+        except (OSError, subprocess.SubprocessError):
+            return False
 
     def recover_deletions(self):
         """Finish or undo deletions that were interrupted; best effort and safe to repeat."""
@@ -220,7 +231,7 @@ class Store:
                         if not pending.with_name(identifier).exists():
                             pending.rename(pending.with_name(identifier))
                     else:
-                        shutil.rmtree(pending, ignore_errors=True)
+                        remove_tree(pending)
             except OSError:
                 continue
 

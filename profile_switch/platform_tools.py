@@ -10,6 +10,7 @@ import re
 import shlex
 import shutil
 import signal
+import stat
 import subprocess
 import sys
 import time
@@ -519,6 +520,32 @@ def uses_profile_directory(arguments, folder):
             if value == root or value.startswith(root + separator):
                 return True
     return False
+
+
+def runs_extension_host(arguments, folder):
+    """Whether a browser runs the Codex extension host installed in this profile folder.
+
+    The browser starts it with its working directory inside the folder, and Windows then refuses to rename it.
+    """
+    root = str(folder).replace("/", "\\").rstrip("\\").casefold() + "\\"
+    return any(root in line and "extension-host" in line.partition(root)[2]
+               for line in arguments.replace("/", "\\").casefold().splitlines())
+
+
+def remove_tree(folder):
+    """Delete a folder as far as possible, read-only files included; what is still in use stays."""
+    def retry(function, path, _error):
+        # Windows refuses to delete read-only entries, such as Git pack files. Links are left alone, because
+        # changing the attribute would reach their target.
+        try:
+            entry = os.lstat(path)
+            if sys.platform == "win32" and not stat.S_ISLNK(entry.st_mode) and not entry.st_reparse_tag:
+                os.chmod(path, stat.S_IWRITE)
+                function(path)
+        except OSError:
+            pass
+
+    shutil.rmtree(folder, **{"onexc" if sys.version_info >= (3, 12) else "onerror": retry})
 
 
 @contextmanager

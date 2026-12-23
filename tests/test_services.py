@@ -299,6 +299,77 @@ def test_failed_folder_move_keeps_record_and_data(tmp_path):
     assert (folder / 'marker').exists() and store.profile(profile.id) == profile
 
 
+def test_removal_names_the_browser_that_runs_the_codex_extension(tmp_path):
+    store, profile, folder = _store_with_session(tmp_path, 'desktop')
+    host = folder / 'codex' / 'plugins' / 'chrome' / 'latest' / 'extension-host' / 'extension-host.exe'
+    other = folder.with_name('f' * 32) / 'codex' / 'extension-host.exe'
+    for command, message in ((f'cmd.exe /d /c "{host}" chrome-extension://synthetic/', 'Close all browser windows'),
+                             (f'"{str(host).upper()}" chrome-extension://synthetic/', 'Close all browser windows'),
+                             (f'"{other}" chrome-extension://synthetic/', 'Close the client'),
+                             (f'editor.exe "{folder / "marker"}"\n"{other}"', 'Close the client')):
+        with (patch('profile_switch.store.process_arguments', return_value=command),
+              patch.object(type(folder), 'rename', side_effect=PermissionError('synthetic lock'))):
+            with pytest.raises(OSError, match=message):
+                store.delete(profile)
+        assert (folder / 'marker').exists() and store.profile(profile.id) == profile
+
+
+def test_unreadable_process_list_keeps_the_general_removal_message(tmp_path):
+    store, profile, folder = _store_with_session(tmp_path)
+    with (patch('profile_switch.store.process_arguments', side_effect=OSError('synthetic')),
+          patch.object(type(folder), 'rename', side_effect=PermissionError('synthetic lock'))):
+        with pytest.raises(OSError, match='Close the client'):
+            store.delete(profile)
+    assert store.profile(profile.id) == profile
+
+
+@pytest.mark.skipif(sys.platform != 'win32', reason='Only Windows refuses to rename a working directory')
+def test_removal_waits_for_a_real_extension_host(tmp_path, monkeypatch):
+    # A loaded PC can need more than the application's own limit to answer.
+    monkeypatch.setattr(platform_tools, 'powershell', partial(platform_tools.powershell, timeout=60))
+    store, profile, folder = _store_with_session(tmp_path, 'desktop')
+    host = folder / 'codex' / 'extension-host'
+    host.mkdir(parents=True)
+    with subprocess.Popen([sys.executable, '-c', 'import sys; sys.stdin.read()', str(host / 'extension-host.exe')],
+                          stdin=subprocess.PIPE, cwd=host) as child:
+        try:
+            with pytest.raises(OSError, match='Close all browser windows'):
+                store.delete(profile)
+            assert (folder / 'marker').exists() and store.profile(profile.id) == profile
+        finally:
+            child.stdin.close()
+            child.wait(timeout=60)
+    store.delete(profile)
+    assert store.profiles() == [] and list(folder.parent.iterdir()) == []
+
+
+def test_read_only_files_are_removed_with_the_profile_and_from_leftovers(tmp_path):
+    store, profile, folder = _store_with_session(tmp_path)
+    outside = tmp_path / 'outside'
+    outside.touch()
+
+    def fill(target):
+        pack = target / '.git' / 'pack'
+        pack.mkdir(parents=True)
+        (pack / 'synthetic.pack').touch()
+        (pack / 'synthetic.pack').chmod(0o444)
+        outside.chmod(0o444)
+        try:
+            (pack / 'link').symlink_to(outside)
+        except OSError:
+            pass  # Windows without the right to create links.
+
+    fill(folder)
+    store.delete(profile)
+    pending = store.tombstone(folder)
+    assert not folder.exists() and not pending.exists()
+    fill(pending)
+    Store(tmp_path / 'synthetic')
+    assert not pending.exists()
+    assert outside.exists() and not outside.stat().st_mode & 0o200
+    outside.chmod(0o644)
+
+
 def test_interrupted_deletion_is_finished_or_undone_on_start(tmp_path):
     store, profile, folder = _store_with_session(tmp_path)
     pending = store.tombstone(folder)

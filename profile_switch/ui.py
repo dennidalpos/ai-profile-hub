@@ -1245,6 +1245,7 @@ class Launcher(QMainWindow):
         known = {profile.id for profile in self.model.profiles}
         self.last_failed = [failed for failed in self.last_failed if failed in known]
         self.forget_launch(identifier)
+        self.error_banner.hide()  # It may still show why an earlier attempt failed.
         self.statusBar().showMessage("Profile removed.")
 
     def choose_browser(self):

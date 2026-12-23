@@ -488,9 +488,31 @@ Codex Store 26.1218.5643.0 on Windows 11 26300. The shared file, the registry en
 
 - **Registration.** `HKCU\Software\Google\Chrome\NativeMessagingHosts\com.openai.codexextension` points to the one file described above. According to the code, Codex writes the file and the registry entry again when it starts with the Chrome plugin installed in that `CODEX_HOME`, and when the profile's cached copy of the plugin changes.
 - **Connection.** The browser starts `extension-host.exe` from the registered profile, and the host opens a named pipe under `codex-browser-use`, a name that does not contain the profile. The pipe was present with no Codex window open. In the code the extension has a global discovery scope, so any Codex profile can find it. Pointing the file at another profile would not separate the profiles.
-- **Removing a profile.** Tested with `Store.delete` in a temporary store, with a copy of `ping.exe` running as `extension-host.exe` through the same `latest` junction. The removal succeeded, the synthetic sign-in file was deleted at once, and only the running EXE was left in the `.deleting` folder. The next `Store` start after the program had ended removed it. The shared file is not changed, so it can name a missing folder until another Codex window registers itself.
+- **Removing a profile.** Tested with `Store.delete` in a temporary store, with a copy of `ping.exe` running as `extension-host.exe` through the same `latest` junction. The removal succeeded, the synthetic sign-in file was deleted at once, and only the running EXE was left in the `.deleting` folder. The next `Store` start after the program had ended removed it. **This does not hold with a real browser**, which starts the host with its working directory inside the profile: see the live test below. The shared file is not changed, so it can name a missing folder until another Codex window registers itself.
 - The package also contains a code path that registers a shared `codex-chrome-native-host.exe` alias instead of the profile's copy. It was not in use here.
 
 The owner chose to document this limit without changing Hub.
 
-Not tested: two Codex profiles using the extension at the same time, a real removal while the browser runs the host, recovery of the extension after a removal, Microsoft Edge, and macOS and Linux.
+Not tested in this check: two Codex profiles using the extension at the same time, a real removal while the browser runs the host, recovery of the extension after a removal, Microsoft Edge, and macOS and Linux. The next section covers the first two.
+
+## Live test of the shared Codex browser extension on 2026-12-23
+
+Installed Hub build of `8b1844b`, Codex Store 26.1218.5643.0 and Google Chrome on Windows 11 26300. A read-only recorder logged the shared file, the processes, the profile folders and the number of pipes. "Opened in Chrome" is the owner's answer, compared with the times of the Codex conversations.
+
+| Step | Result |
+|---|---|
+| First profile open alone, asked to open a page in Chrome | Opened in Chrome |
+| Second profile opened as well | The shared file named the second profile 11 s after its start. Chrome kept running the first profile's host |
+| Second profile asked to open a page in Chrome, both open | Opened in Chrome, through the first profile's host |
+| Later, without a new start of either profile | The shared file named the first profile again. The cause is unknown |
+| New temporary profile | No Chrome plugin 40 s after the first start. Seconds after the sign-in the plugin was there and the shared file named this profile |
+| Page request while Chrome was closed | Codex completed it without Chrome, so its answer alone does not prove that the extension was used |
+| Chrome started again | Chrome ran the host of the temporary profile |
+| **Quit this profile's client** for the temporary profile | Its client ended. Chrome and the host kept running |
+| **Remove profile...** while Chrome ran the host | Refused with "Could not delete the local data. Close the client and try again." Nothing was deleted |
+| The same after Chrome was closed | Removed, sign-in file included. Three read-only Git files (28.9 MB) stayed in the `.deleting` folder, and the error of the first attempt stayed on screen |
+
+- **Cause of the refusal.** Chrome starts `cmd.exe` and `extension-host.exe` with their working directory in the plugin folder of the profile, and Windows does not rename a folder that contains the working directory of a process. In a synthetic folder, a running EXE with another working directory did not block the rename; one with its working directory inside did (error 5).
+- **Changed in Hub afterwards.** The message now asks to close all browser windows when the browser runs the profile's host. Read-only files are deleted with the profile, and leftovers at the next start. A successful removal hides the earlier error. Hub does not stop the browser or the host. Covered by automated tests, one of them with a real process in a synthetic profile; not repeated with Chrome.
+
+Not tested: recovery of the extension with another profile after the removal, a second request from the first profile with both open, Microsoft Edge, and macOS and Linux.
