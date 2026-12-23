@@ -914,7 +914,8 @@ def test_transfer_warning_can_be_read_on_any_screen(window, qtbot, qapp, monkeyp
             assert dialog.rect().contains(QRect(widget.mapTo(dialog, widget.rect().topLeft()), widget.size()))
         scroll = dialog.findChild(QScrollArea)
         bar = scroll.verticalScrollBar()
-        assert (bar.maximum() == 0) == (screen == (3840, 2080))  # A large screen needs no scrolling.
+        if screen != (800, 800):  # Whether everything fits there depends on the fonts of the system.
+            assert (bar.maximum() == 0) == (screen == (3840, 2080))
         assert points or scroll.horizontalScrollBar().maximum() == 0
         assert dialog.boxes[0].hasFocus()
         bar.setValue(bar.maximum())
