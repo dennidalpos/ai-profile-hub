@@ -270,6 +270,8 @@ class Launcher(QMainWindow):
             self.table.setColumnWidth(column, scaled(width))
         self.table.doubleClicked.connect(lambda _index: self.launch())
         self.table.selectionModel().selectionChanged.connect(self.selection_changed)
+        # Qt repaints only the current cells, but the bar of the current row is always in the first column.
+        self.table.selectionModel().currentRowChanged.connect(lambda *_: self.table.viewport().update())
         self.splitter = QSplitter()
         self.splitter.setChildrenCollapsible(False)
         self.splitter.addWidget(self.table)

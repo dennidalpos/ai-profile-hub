@@ -839,6 +839,53 @@ def test_inspector_badges_wrap_and_nothing_is_clipped(window, qtbot):
     assert len(rows) > 1
 
 
+@pytest.mark.parametrize("column", [0, 2])
+def test_the_current_row_bar_is_repainted_whichever_column_was_clicked(window, qtbot, column):
+    from PySide6.QtCore import QEvent, QItemSelectionModel, QObject
+    from PySide6.QtGui import QRegion
+
+    class Paints(QObject):
+        region = QRegion()
+
+        def eventFilter(self, _watched, event):
+            if event.type() == QEvent.Type.Paint:
+                self.region = self.region.united(event.region())
+            return False
+
+    table, paints = window.table, Paints()
+    clicked = table.visualRect(window.proxy.index(0, column)).center()
+    qtbot.mouseClick(table.viewport(), Qt.MouseButton.LeftButton, pos=clicked)
+    qtbot.wait(50)
+    table.viewport().installEventFilter(paints)
+    # What Ctrl+Down does. A simulated Ctrl would stay pressed for Qt in the tests that follow.
+    table.selectionModel().setCurrentIndex(window.proxy.index(1, column), QItemSelectionModel.SelectionFlag.NoUpdate)
+    bars = [table.visualRect(window.proxy.index(row, 0)).center() for row in (0, 1)]
+    qtbot.waitUntil(lambda: all(paints.region.contains(point) for point in bars))
+
+
+@pytest.mark.parametrize("entries", [["System", "Light", "Dark"], ["All products", "Claude Code", "Codex", "Gemini"]])
+def test_open_lists_show_every_entry(qapp, qtbot, entries):
+    from PySide6.QtWidgets import QComboBox
+    from profile_switch import qt_support
+    qt_support.apply_theme(qapp, "Dark")
+    try:
+        combo = QComboBox()
+        qtbot.addWidget(combo)
+        combo.addItems(entries)
+        with qtbot.waitExposed(combo):
+            combo.show()
+        qtbot.wait(50)  # The popup of the Fusion style is too short only once the field has been drawn.
+        combo.showPopup()
+        view = combo.view()
+        qtbot.waitUntil(view.isVisible)
+        qtbot.wait(50)
+        assert view.viewport().height() >= sum(view.sizeHintForRow(row) for row in range(combo.count()))
+        assert view.verticalScrollBar().maximum() == 0
+        combo.hidePopup()
+    finally:
+        qt_support.apply_theme(qapp, "System")
+
+
 def test_actions_stay_disabled_until_startup_checks_finish(qtbot, tmp_path, monkeypatch):
     monkeypatch.setattr(services, "process_arguments", lambda: "")
     store = Store(tmp_path / "synthetic data")

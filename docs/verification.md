@@ -348,3 +348,20 @@ Checked from source on Windows 11 26300 with Python 3.12.10, using synthetic pro
 - CI run 51215162677 of `3c00e04`: lint, Windows and Ubuntu passed. macOS 3.11 failed in one test, which expected three badges to wrap at a fixed width although they fit with the macOS font; no badge was clipped. macOS 3.13 was cancelled. `1a96f3e` treated this as a font difference and was not enough: `c338b12` failed on macOS 3.13 with the same assertion (run 51217909581). The startup check for running clients could hide the **Running** badge that the test had forced visible, and the other two badges fit on one row. Delaying that check by 20 ms reproduced the failure on Windows. `a0021b2` corrects the test, and its CI run 51306783008 passed on every job, including macOS 3.11 and 3.13.
 
 Not tested: macOS and Linux appearance, a screen reader, and these changes in an installed Hub.
+
+## Installed build check on 2026-12-23
+
+The Windows EXE (SHA-256 `9324EBBC10C7B5984D2AE97658E702B7EAF720DEBDA76E0571A00794DE19128E`) and installer (`516DC4B64F806B021275B9927E36BF734AE7A9D3A0B8591E682DC10ADFD224A0`) were built from `15938b8` with Python 3.12.10, for local use, and the package smoke test passed. The owner installed the build; the installed EXE has the same SHA-256. Hub was opened from the Start menu on Windows 11 26300 and was not elevated.
+
+| Check | Result |
+| --- | --- |
+| Default apps reminder | Not shown, with CLAUDE and CODEX assigned to Hub and no default app for CHATGPT |
+| Arrow keys in the list, dark and light | The accent bar followed the current row |
+| Ctrl and the arrow keys, dark and light | The bar stayed behind or disappeared after a click in the **Client** column. Fixed in the source after this check |
+| **More** on Claude Desktop and ChatGPT desktop profiles | Only the actions of that client, with **Remove profile…** last |
+| Narrow window | **Details** appeared and its page had **Open profile**, which was not pressed |
+| **Appearance** list | The last entry, **Dark**, was cut off. Fixed in the source after this check; the filters had the same defect |
+
+- The setup ran elevated although it was started from Explorer, which was not elevated. Starting it from a link in Claude Desktop is therefore not the cause. What elevates it is still unknown.
+
+Not tested: **More** on a web and a terminal profile, **Open profile** on the Details page, a screen reader, macOS and Linux appearance, and the two fixes in an installed Hub.

@@ -413,7 +413,9 @@ def apply_theme(app, preference):
         QFrame#inspector { background: %(surface)s; border: 1px solid %(border)s; border-radius: 6px; }
         QPushButton, QComboBox, QLineEdit { min-height: %(control)spx; padding: 1px 10px;
             border: 1px solid %(controlBorder)s; border-radius: 6px; background: %(surface)s; color: %(text)s; }
-        QComboBox { padding-right: 22px; }
+        QComboBox { padding-right: 22px; combobox-popup: 0; }  /* Fusion's own popup is too short and hides an entry. */
+        QComboBox QAbstractItemView { border: 1px solid %(controlBorder)s; outline: 0; }
+        QComboBox QAbstractItemView::item { min-height: %(controlSmall)spx; padding: 0 6px; }
         QComboBox::drop-down { subcontrol-origin: padding; subcontrol-position: center right; width: 22px; border: 0; }
         QComboBox::down-arrow { image: url("%(arrow)s"); width: 12px; height: 12px; }
         QLineEdit { placeholder-text-color: %(muted)s; }
