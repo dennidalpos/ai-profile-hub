@@ -11,14 +11,39 @@ from .store import Store, data_root
 ERRORS = (OSError, ValueError, sqlite3.Error, subprocess.SubprocessError)
 
 
-def keep_registered(key, product):
-    """Make the handler that was just registered the user's own; a failure does not undo the registration."""
+def register_links(key, product, module):
+    """Register a link handler as the user's own; only a refused registration is a failure."""
     from .claude_links import keep_handler
+    registered = False
+
+    def register():
+        nonlocal registered
+        module.register_handler(open_settings=False)
+        registered = True
+
+    unkept = None
     try:
-        keep_handler(key)
-    except ERRORS as error:
-        print(f"The {product} link handler is registered, but closing an open Hub may remove it: {error}\n"
+        try:
+            keep_handler(key, register)
+        except ERRORS as error:
+            if not registered:
+                if not isinstance(error, sqlite3.Error):
+                    raise
+                register()  # Hub's data cannot be locked, but the user still gets the handler.
+            unkept = error
+    except OSError as error:
+        print(f"Could not register the {product} link handler: {error}", file=sys.stderr)
+        return 1
+    if unkept:
+        print(f"The {product} link handler is registered, but closing an open Hub may remove it: {unkept}\n"
               "Close Hub and run this command again.", file=sys.stderr)
+    try:
+        module.open_default_apps()  # After the step above: Windows Settings can take a while to open.
+    except OSError as error:
+        print(f"The {product} link handler is registered, but Windows Default apps could not be opened: {error}",
+              file=sys.stderr)
+        return 1
+    return 0
 
 
 def main(argv=None):
@@ -70,23 +95,11 @@ def main(argv=None):
                 return 1
             return 0
     if getattr(options, "register_codex_links", False):
-        from .codex_links import register_handler
-        try:
-            register_handler()
-        except OSError as error:
-            print(f"Could not register the Codex link handler: {error}", file=sys.stderr)
-            return 1
-        keep_registered("codex", "Codex")
-        return 0
+        from . import codex_links
+        return register_links("codex", "Codex", codex_links)
     if getattr(options, "register_claude_links", False):
-        from .claude_links import register_handler
-        try:
-            register_handler()
-        except OSError as error:
-            print(f"Could not register the Claude link handler: {error}", file=sys.stderr)
-            return 1
-        keep_registered("claude", "Claude")
-        return 0
+        from . import claude_links
+        return register_links("claude", "Claude", claude_links)
     if options.login and not options.session:
         parser.error("--login requires --session")
     if options.launch and (options.session or options.smoke_test or options.login):

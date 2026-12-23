@@ -13,7 +13,8 @@ from profile_switch.store import Store
 @pytest.fixture
 def win32():
     # A real QCoreApplication would collide with the QApplication of the UI tests.
-    with patch.object(app.sys, "platform", "win32"), patch("PySide6.QtCore.QCoreApplication"):
+    with (patch.object(app.sys, "platform", "win32"), patch("PySide6.QtCore.QCoreApplication"),
+          patch.object(claude_links, "open_default_apps"), patch.object(codex_links, "open_default_apps")):
         yield
 
 
@@ -50,7 +51,8 @@ def test_register_and_unregister_flags(win32):
     for flag, module in (("--register-claude-links", claude_links), ("--register-codex-links", codex_links)):
         with patch.object(module, "register_handler") as register:
             assert app.main([flag]) == 0
-            register.assert_called_once_with()
+            register.assert_called_once_with(open_settings=False)
+            module.open_default_apps.assert_called_once_with()
         with patch.object(module, "register_handler", side_effect=OSError("denied")):
             assert app.main([flag]) == 1
 
@@ -72,7 +74,23 @@ def test_a_registered_handler_becomes_the_users(win32, tmp_path, capsys, flag, m
         assert capsys.readouterr().err == ""
         with patch.object(claude_links.sqlite3, "connect", side_effect=sqlite3.OperationalError("locked")):
             assert app.main([flag]) == 0
-        assert "is registered, but" in capsys.readouterr().err
+        assert "is registered, but closing" in capsys.readouterr().err
+        store.save_setting(claude_links.LINK_HANDLERS_SETTING, "claude,codex")
+        module.open_default_apps.side_effect = OSError("no settings app")
+        assert app.main([flag]) == 1 and store.setting(claude_links.LINK_HANDLERS_SETTING) == kept
+        assert "is registered, but Windows Default apps" in capsys.readouterr().err
+
+
+def test_a_handler_registered_while_hub_first_starts_is_the_users(win32, tmp_path):
+    root = tmp_path / "data"
+
+    def first_start(open_settings):
+        Store(root).save_setting(claude_links.LINK_HANDLERS_SETTING, "claude,codex")
+
+    with (patch.object(claude_links, "data_root", return_value=root),
+          patch.object(claude_links, "register_handler", side_effect=first_start)):
+        assert app.main(["--register-claude-links"]) == 0
+    assert Store(root).setting(claude_links.LINK_HANDLERS_SETTING) == "codex"
 
 
 def test_registering_a_handler_does_not_upgrade_an_older_database(win32, tmp_path, capsys):

@@ -1,6 +1,6 @@
 """Windows Claude links and the short-lived handoff to a Hub profile."""
 
-from contextlib import ExitStack, closing
+from contextlib import ExitStack, closing, contextmanager
 from datetime import datetime, UTC
 import os
 import re
@@ -136,22 +136,64 @@ def register_handler(open_settings=True):
         open_default_apps()
 
 
-def keep_handler(key):
-    """Note that the user registered this product's handler ("claude" or "codex"), so closing Hub keeps it.
+class HandlerSettings:
+    """The settings as one handler_changes step sees and changes them."""
 
-    Works on the database as it is: Store() would create or upgrade it, which a register flag must not do.
+    def __init__(self, db):
+        self.db = db
+
+    def get(self, key):
+        row = self.db.execute("SELECT value FROM settings WHERE key = ?", (key,)).fetchone()
+        return row[0] if row else ""
+
+    def set(self, key, value):
+        self.db.execute("INSERT INTO settings VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+                        (key, value))
+
+    def created(self):
+        """Products whose registered handler is Hub's, not the user's."""
+        return created_keys(self.get(LINK_HANDLERS_SETTING))
+
+    def record(self, key, created):
+        """Note whether this product's handler is Hub's, keeping the entry of the other product."""
+        keys = self.created() - {key}
+        self.set(LINK_HANDLERS_SETTING, ",".join(sorted(keys | {key} if created else keys)))
+
+
+def created_keys(value):
+    return {key for key in value.split(",") if key}
+
+
+@contextmanager
+def handler_changes(database, timeout=20):
+    """One step that changes link handlers in the registry together with the settings about them.
+
+    Its write transaction also is the lock between Hub windows and the register flags, and ends with the process.
+    An error undoes the settings, not the registry. Inside, use only the yielded settings: a write through Store
+    would wait for this very transaction.
+    """
+    with closing(sqlite3.connect(database, timeout=timeout)) as db, db:
+        db.execute("BEGIN IMMEDIATE")
+        yield HandlerSettings(db)
+
+
+def keep_handler(key, register=lambda: None):
+    """Run `register` and note that the user registered this product's handler ("claude" or "codex").
+
+    Closing Hub then keeps it. One step, so that an open Hub cannot remove the handler before the note. Works on the
+    database as it is: Store() would create or upgrade it, which a register flag must not do.
     """
     database = data_root() / "profiles.sqlite3"
     if not database.is_file():
+        register()
+        if database.is_file():  # Hub started for the first time meanwhile and may have noted the handler as its own.
+            keep_handler(key)
         return
-    with closing(sqlite3.connect(database, timeout=20)) as db, db:
-        db.execute("BEGIN IMMEDIATE")
-        if not db.execute("SELECT 1 FROM sqlite_master WHERE name = 'settings'").fetchone():
-            return
-        row = db.execute("SELECT value FROM settings WHERE key = ?", (LINK_HANDLERS_SETTING,)).fetchone()
-        if row:
-            db.execute("UPDATE settings SET value = ? WHERE key = ?",
-                       (",".join(part for part in row[0].split(",") if part != key), LINK_HANDLERS_SETTING))
+    with handler_changes(database) as settings:
+        register()
+        if (settings.db.execute("SELECT 1 FROM sqlite_master WHERE name = 'settings'").fetchone()
+                and key in settings.created()):
+            settings.record(key, False)
 
 
 def refresh_handler_command():

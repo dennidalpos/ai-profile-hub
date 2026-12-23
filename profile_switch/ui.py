@@ -15,7 +15,8 @@ from PySide6.QtWidgets import (QApplication, QButtonGroup, QComboBox, QDialog, Q
 from .app import ERRORS
 from .catalog import SERVICES, TARGETS
 from . import claude_links, codex_links, shortcuts
-from .claude_links import LINK_HANDLERS_SETTING, ClaudeSignInRelay, forward_profile_link, handler_selected, log_event, server_name
+from .claude_links import (LINK_HANDLERS_SETTING, ClaudeSignInRelay, created_keys, forward_profile_link, handler_changes,
+                           handler_selected, log_event, server_name)
 from .launch import ClientRunningError, browser_path, executable
 from .platform_tools import is_elevated
 from .qt_support import (scaled, FlowLayout, NavigationButton, ProfileModel, ProgressRelay, RowDelegate, StatusPillDelegate, Worker, apply_theme, fit_combo)
@@ -31,6 +32,7 @@ APP_ICON = Path(__file__).with_name("assets") / "app-icon.svg"
 LINKS_RESTORED_SETTING = "link-handlers-restored"
 LINK_MODULES = {"claude": claude_links, "codex": codex_links}
 LINK_RETRY_MS = 3000
+HANDLER_WAIT_SECONDS = 2  # The window waits this long at most for another Hub that changes the link handlers.
 ADMIN_WARNING = ("Hub is running as administrator. Clients opened from it also run as administrator, and browser links "
                  "may not reach it. Close Hub and open it again from the Start menu.")
 from .ui_editor import ProfileEditor
@@ -65,6 +67,7 @@ class Launcher(QMainWindow):
         self.codex_relay = None
         self.links_owned = set()  # Products whose links this window receives.
         self.links_failed = set()  # Products whose last attempt failed, to log a lasting failure once.
+        self.restore_ending = False  # This start still has to end an earlier restore of the original handlers.
         self.link_timer = QTimer(self)
         self.link_timer.setInterval(LINK_RETRY_MS)
         self.link_timer.timeout.connect(self.claim_links)
@@ -838,15 +841,14 @@ class Launcher(QMainWindow):
         try:
             relay = self.link_relay(key)
             if relay.start():
-                created = module.ensure_handler()
-                if created:
-                    self.record_handler(key, True)
+                # An existing handler needs no change, so another window that holds the database cannot stop the sign-in.
+                created = not module.registered(module.APP_NAME) and self.create_handler(key)
                 armed = relay.arm(profile_id, (lambda: self.remove_handler(key)) if created else None)
-        except ERRORS:
-            pass
+        except ERRORS as error:
+            log_event(f"sign-in-arm-failed {key} {type(error).__name__}")
         if relay is not None and not armed:
             if created:
-                drop_handler(lambda: self.withdraw_handler(key))
+                drop_handler(lambda: self.remove_handler(key))
             relay.release_if_idle()
         return armed
 
@@ -867,45 +869,36 @@ class Launcher(QMainWindow):
         handlers: the entries are registered again once no older window receives the links, by this window or by
         another open one that still tries to take over.
         """
-        try:
-            self.store.save_setting(LINKS_RESTORED_SETTING, "")
-        except ERRORS as error:
-            log_event(f"link-restore-reset-failed {type(error).__name__}")
+        self.restore_ending = True
         self.claim_links()
         if self.links_owned != set(LINK_MODULES):
             self.link_timer.start()
 
     def claim_links(self):
         """Receive the links of each product that no other Hub window receives, and register its handler."""
-        if self.closing:
+        if self.closing or (self.restore_ending and not self.end_restore()):
             return
         claimed = False
         for key, module in LINK_MODULES.items():
             if key in self.links_owned:
                 continue
             relay = None
-            created = False
             try:
                 relay = self.link_relay(key)
-                # After a restore only a handler the user registered is served, not one of a pending sign-in.
-                if self.links_restored() and (relay.cleanup or not module.registered(module.APP_NAME)):
+                if self.handler_withheld(key, self.store.setting):
+                    if key in created_keys(self.store.setting(LINK_HANDLERS_SETTING)) and relay.pending is None and relay.start():
+                        # No window has a sign-in pending, so its handler was left by a failed cleanup or a crash.
+                        self.remove_handler(key)
+                        relay.release_if_idle()
                     continue
                 if not relay.listen():
                     continue
-                created = module.ensure_handler()
-                if created:
-                    self.record_handler(key, True)
-                    if self.links_restored():
-                        # Another window restored the links since the check above and may have removed the handler
-                        # before it was registered here. restore_links sets the flag first, so one of the two sees it.
-                        self.withdraw_handler(key)
-                        relay.persistent = False
-                        relay.release_if_idle()
-                        continue
+                if self.create_handler(key, claiming=True) is None:  # Restored since the check above.
+                    relay.persistent = False
+                    relay.release_if_idle()
+                    continue
                 relay.cleanup = None  # A handler created for a pending sign-in now stays until Hub closes.
             except ERRORS as error:
-                if created:
-                    drop_handler(lambda key=key: self.withdraw_handler(key))
                 if relay is not None:
                     relay.persistent = False
                     relay.release_if_idle()
@@ -928,29 +921,58 @@ class Launcher(QMainWindow):
                 "To return sign-ins and connector authorizations to your profiles, choose AI Profile Hub Claude Links "
                 "and AI Profile Hub Codex Links in Windows Default apps.")
 
-    def links_restored(self):
-        return bool(self.store.setting(LINKS_RESTORED_SETTING))
+    def end_restore(self):
+        """Let the handlers be registered again; False when that must wait for the next attempt."""
+        try:
+            with handler_changes(self.store.database, HANDLER_WAIT_SECONDS) as settings:
+                settings.set(LINKS_RESTORED_SETTING, "")
+        except ERRORS as error:
+            if "restore" not in self.links_failed:
+                self.links_failed.add("restore")
+                log_event(f"link-restore-reset-failed {type(error).__name__}")
+            return False
+        self.links_failed.discard("restore")
+        self.restore_ending = False
+        return True
 
-    def created_handlers(self):
-        return {key for key in self.store.setting(LINK_HANDLERS_SETTING).split(",") if key}
+    def handler_withheld(self, key, setting):
+        """After a restore only a handler the user registered is served, not one Hub created for a sign-in."""
+        module = LINK_MODULES[key]
+        return bool(setting(LINKS_RESTORED_SETTING)) and (
+            not module.registered(module.APP_NAME)
+            or key in created_keys(setting(LINK_HANDLERS_SETTING)))
 
-    def record_handler(self, key, created):
-        """Note whether Hub registered this product's handler, keeping the entry of the other product."""
-        def change(value):
-            keys = {part for part in value.split(",") if part} - {key}
-            return ",".join(sorted(keys | {key} if created else keys))
+    def create_handler(self, key, claiming=False):
+        """Register this product's handler unless it exists and note it as Hub's; True when it was created here.
 
-        self.store.change_setting(LINK_HANDLERS_SETTING, change)
-
-    def withdraw_handler(self, key):
-        """Remove this product's handler and its record, also when it was not recorded yet."""
-        LINK_MODULES[key].unregister_handler()
-        self.record_handler(key, False)
+        Returns None, without a change, when `claiming` the links after a restore that withholds the handler.
+        """
+        module = LINK_MODULES[key]
+        created = False
+        try:
+            with handler_changes(self.store.database, HANDLER_WAIT_SECONDS) as settings:
+                if claiming and self.handler_withheld(key, settings.get):
+                    return None
+                created = module.ensure_handler()
+                if created:
+                    try:
+                        settings.record(key, True)
+                    except ERRORS:  # Undone before a register flag that waits for this step can run.
+                        drop_handler(module.unregister_handler)
+                        created = False
+                        raise
+        except ERRORS:
+            if created:  # The commit failed: not recorded, so no window would remove it later.
+                drop_handler(module.unregister_handler)
+            raise
+        return created
 
     def remove_handler(self, key):
         """Remove this product's handler if it is still Hub's; one the user has registered meanwhile stays."""
-        if key in self.created_handlers():
-            self.withdraw_handler(key)
+        with handler_changes(self.store.database, HANDLER_WAIT_SECONDS) as settings:
+            if key in settings.created():
+                LINK_MODULES[key].unregister_handler()
+                settings.record(key, False)
 
     def stop_link_routing(self):
         """Remove the link handlers Hub registered for the products this window receives.
@@ -1245,16 +1267,12 @@ class Launcher(QMainWindow):
         self.link_timer.stop()
 
         def restore():
-            try:
-                self.store.save_setting(LINKS_RESTORED_SETTING, "1")  # Before the removal, see claim_links.
-                for key in LINK_MODULES:
-                    self.withdraw_handler(key)
-            except ERRORS:
-                try:
-                    self.store.save_setting(LINKS_RESTORED_SETTING, "")
-                except ERRORS:
-                    pass  # The next Hub start clears it; the first error is the one to report.
-                raise
+            # One step for a Hub that starts or takes over meanwhile. A failure puts the earlier flag back.
+            with handler_changes(self.store.database) as settings:
+                settings.set(LINKS_RESTORED_SETTING, "1")
+                for key, module in LINK_MODULES.items():
+                    module.unregister_handler()
+                    settings.record(key, False)
             try:
                 claude_links.open_default_apps_page()
             except ERRORS as error:  # The handlers are gone, so the restore itself stands.
@@ -1262,6 +1280,7 @@ class Launcher(QMainWindow):
             return None
 
         def restored(page_error):
+            self.restore_ending = False
             if page_error is None:
                 self.statusBar().showMessage(message)
             else:
