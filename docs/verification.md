@@ -386,4 +386,4 @@ The setup of the last row was built from `8b1844b`, which has the same app code 
 
 Not tested: a start from a link in Claude Desktop with the rights being recorded.
 
-In the CI run of `dfebffa` (51314512492) every job passed except macOS with Python 3.13, which GitHub cancelled before it started because no runner was available.
+In the CI run of `dfebffa` (51314512492) every job passed except macOS with Python 3.13, which GitHub cancelled before it started because no runner was available. The run of `9b0d8af` (51318455461), which has the same app code, passed on every job, macOS with Python 3.11 and 3.13 included.
