@@ -14,6 +14,7 @@ from .store import Profile
 APP_NAME = "AI Profile Hub Codex Links"
 PROG_ID = "AIProfileHub.CodexLink"
 SCHEMES = ("codex", "chatgpt")
+NO_ASSOCIATION = 0x80070483  # HRESULT of ERROR_NO_ASSOCIATION
 CAPABILITIES = r"Software\AIProfileHub\CodexLinks\Capabilities"
 REGISTERED_APPLICATIONS = r"Software\RegisteredApplications"
 COMMAND_KEY = rf"Software\Classes\{PROG_ID}\shell\open\command"
@@ -84,8 +85,8 @@ def refresh_handler_command():
     log_event("codex-handler-path-updated")
 
 
-def handler_selected():
-    """True when Hub is the default for every Codex link scheme."""
+def default_prog_id(scheme):
+    """ProgID of a link scheme's default app, "" when it has none, None when Windows cannot tell."""
     import ctypes
     from ctypes import wintypes
 
@@ -93,14 +94,18 @@ def handler_selected():
     query.argtypes = (wintypes.DWORD, wintypes.DWORD, wintypes.LPCWSTR, wintypes.LPCWSTR,
                       wintypes.LPWSTR, ctypes.POINTER(wintypes.DWORD))
     query.restype = ctypes.c_long
+    value = ctypes.create_unicode_buffer(256)
+    length = wintypes.DWORD(len(value))
+    # ASSOCF_IS_PROTOCOL, ASSOCSTR_PROGID
+    result = query(0x1000, 20, scheme, None, value, ctypes.byref(length))
+    if result == 0:
+        return value.value
+    return "" if result & 0xFFFFFFFF == NO_ASSOCIATION else None
 
-    def selected(scheme):
-        value = ctypes.create_unicode_buffer(256)
-        length = wintypes.DWORD(len(value))
-        # ASSOCF_IS_PROTOCOL, ASSOCSTR_PROGID
-        return query(0x1000, 20, scheme, None, value, ctypes.byref(length)) == 0 and value.value == PROG_ID
 
-    return all(selected(scheme) for scheme in SCHEMES)
+def handler_selected():
+    """True when Hub is the default for codex links and no other app is the default for chatgpt links."""
+    return default_prog_id("codex") == PROG_ID and default_prog_id("chatgpt") in (PROG_ID, "")
 
 
 def server_name():

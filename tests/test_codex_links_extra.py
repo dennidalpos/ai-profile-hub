@@ -1,4 +1,6 @@
+import ctypes
 from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import patch
 
 import pytest
@@ -65,3 +67,31 @@ def test_relay_accepts_any_valid_codex_link():
     assert relay.accepts("codex://auth?code=1")
     with pytest.raises(ValueError):
         relay.accepts("javascript:alert(1)")
+
+
+HUB = codex_links.PROG_ID
+
+
+@pytest.mark.parametrize("codex, chatgpt, selected", [
+    (HUB, HUB, True),
+    (HUB, "", True),  # chatgpt has no default app
+    (HUB, "Other.App", False),
+    ("", HUB, False),
+    ("Other.App", HUB, False),
+    (HUB, None, False),  # the chatgpt query failed for another reason
+])
+def test_handler_selected_needs_codex_and_no_other_app_on_chatgpt(monkeypatch, codex, chatgpt, selected):
+    monkeypatch.setattr(codex_links, "default_prog_id", {"codex": codex, "chatgpt": chatgpt}.__getitem__)
+    assert codex_links.handler_selected() is selected
+
+
+@pytest.mark.parametrize("hresult, expected", [(0, "Some.App"), (0x80070483, ""), (0x80070005, None)])
+def test_default_prog_id_reads_the_signed_hresult(monkeypatch, hresult, expected):
+    def query(flags, kind, scheme, extra, value, length):
+        if hresult == 0:
+            value.value = "Some.App"
+        return ctypes.c_int32(hresult).value
+
+    windll = SimpleNamespace(shlwapi=SimpleNamespace(AssocQueryStringW=query))
+    monkeypatch.setattr(ctypes, "windll", windll, raising=False)
+    assert codex_links.default_prog_id("chatgpt") == expected
