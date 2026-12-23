@@ -387,3 +387,24 @@ The setup of the last row was built from `8b1844b`, which has the same app code 
 Not tested: a start from a link in Claude Desktop with the rights being recorded.
 
 In the CI run of `dfebffa` (51314512492) every job passed except macOS with Python 3.13, which GitHub cancelled before it started because no runner was available. The run of `9b0d8af` (51318455461), which has the same app code, passed on every job, macOS with Python 3.11 and 3.13 included.
+
+## Menu and Details checks on 2026-12-23
+
+Checked from the source at `3a88165` on Windows 11 26300 with Python 3.12.10, in the native Windows Qt platform at 150% scaling, with a temporary store and synthetic profiles. **More** and **Open profile** were clicked with Qt test mouse events. Screenshots of the window, the menus and the Details page were reviewed.
+
+| Check | Result |
+| --- | --- |
+| **More** on a Claude Code web profile | **Create desktop shortcut**, **Refresh detection** and **Remove profile…**, all enabled. **Sign in** was disabled |
+| **More** on a Claude Code terminal profile | The same entries, plus **Import settings from original…** and **Transfer settings to original…**, all enabled |
+| **More** on a Codex terminal profile | The terminal entries plus **Repair imported sessions…**, all enabled |
+| Menu position, window at the top and at the bottom of the screen | All six menus opened at full size, inside the screen, with every entry inside the menu |
+| **Open profile** on the Details page at 800x600, Claude Code terminal profile | The stand-in client ran in the profile's working directory with `CLAUDE_CONFIG_DIR` set to the profile's `claude-code` folder |
+| The same, Codex terminal profile | The stand-in client ran with `CODEX_HOME` set to the profile's `codex` folder and `CODEX_SQLITE_HOME` present |
+| Details page after each launch | The button was disabled during the launch and enabled after it. The page showed **Launch requested.**, the status bar **Launch requested for 1 profile.**, with no error or **Retry failed**. No terminal session process was left |
+| `pytest tests/test_ui.py -k "more_menu or details"`, offscreen | 6 passed |
+
+- `ProfileService.launch` and the terminal session it starts were not patched. The stand-in was a `.cmd` file set as the profile's executable.
+- Simulated or redirected: `LOCALAPPDATA`, `APPDATA`, `USERPROFILE` and `HOME` pointed to temporary folders, `launch.data_root` to the temporary store, the running-client probe returned nothing, and the shell's `CLAUDE`, `ANTHROPIC`, `CODEX` and `OPENAI` variables were removed. The window was built directly, so link routing and the administrator check did not run.
+- No menu entry was triggered and no real client was started.
+
+Not tested: the installed Hub, a real client started from Details, the web and desktop launches, the appearance of the terminal window, **More** in the light appearance, a screen reader, and macOS and Linux.
