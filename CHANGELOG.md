@@ -9,7 +9,7 @@
 - Shorter texts in the window, the import notice and the remove confirmation. The import notice still covers every earlier warning.
 - Claude Desktop, the ChatGPT desktop app, Antigravity App and Antigravity IDE are no longer marked experimental: the badge, the `· experimental` suffix and the editor note are gone. The Antigravity CLI (`agy`) keeps the marker because Antigravity can reuse a Google sign-in from the operating system's keyring.
 - Development dependencies: Nuitka 4.4.4, zstandard 0.26.0 and ruff 0.17.8 in CI.
-- `scripts/capture_ui.py` captures every variant at the screen's pixel ratio (one process per variant) and uses a new fixture folder per run.
+- `scripts/capture_ui.py` captures every variant at the screen's pixel ratio (one process per variant) and uses a new fixture folder per run. The window always opens on the primary screen, and large text keeps the default column widths.
 - REFERENCE.md explains how Windows keeps the default-app choice for browser links, why Hub should not run as administrator, where the Codex CLI is looked up and that the Codex desktop logs are shared by all profiles.
 - REFERENCE.md says that distributed packages come from the release-candidate workflow, and how to open the Default apps page of the Hub link entries when the Windows search does not find it.
 - REFERENCE.md explains that since Claude Code 2.1.347 a Hub Claude profile no longer reads the global `~/.claude/CLAUDE.md`, and how to copy or import it.

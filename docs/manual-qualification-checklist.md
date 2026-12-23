@@ -34,6 +34,13 @@ Start Hub from the Start menu, not as administrator and not from the last page o
 - [ ] Close it and open it from the Start menu: there is no warning.
 - [ ] Run the setup with a double-click in Explorer and open Hub from its last page: record whether the warning appears.
 
+## Interface
+- [ ] In light and dark appearance, move through the list with the arrow keys and with Ctrl and the arrow keys: the accent bar marks the current row.
+- [ ] Open **More** on a web, a terminal and a desktop profile: only the actions that apply are listed, and **Remove profile…** is last.
+- [ ] Reduce the window until **Details** appears, open it and choose **Open profile** there.
+- [ ] With a screen reader, check the list, the **More** menu and the errors of the profile form.
+- [ ] Repeat on macOS and Linux: no text is cut off and the check boxes are visible.
+
 ## Running client popup
 - [ ] With a desktop client running, start **Sign in**, an import and an export in turn: each lists the process names and PIDs.
 - [ ] Choose Cancel and confirm nothing is closed. Choose Yes and confirm only the listed processes close and the action continues or asks to start again.
