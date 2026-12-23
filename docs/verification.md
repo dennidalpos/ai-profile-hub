@@ -428,3 +428,12 @@ The installed Hub was the local build of `8b1844b` (EXE SHA-256 `A97D12A133E187F
 - CODEX was assigned to Hub and CHATGPT had no default app.
 
 Not tested: a return while the original Codex app is open or while two Codex profiles are running, a Google return, a connector that returns through a `claude://` link, and the Antigravity sign-in success page.
+
+## Open profile from Details in the installed Hub on 2026-12-23
+
+Same Hub and Codex versions as in the sign-in test above. The owner narrowed the window, opened **Details** of the ChatGPT desktop profile that was already running from that test, and pressed **Open profile**. The process list and the foreground process were recorded.
+
+- A second `ChatGPT.exe` started and ended after about 2 s, and the window of the running profile came to the foreground. No second instance stayed open, and the running one kept the profile's `--user-data-dir`.
+- The owner reported no error on the Details page. The text of the message was not recorded.
+
+Not tested: **Open profile** from Details on a profile that is not running, with a real client in the installed Hub. A first attempt left no new process in the recording and is not counted.
