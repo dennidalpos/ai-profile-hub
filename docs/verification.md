@@ -527,4 +527,16 @@ Not tested: recovery of the extension with another profile after the removal, a 
 
 Each fix has at least one new test that fails on the code before it. The local build of `9b3c96e` passed the package smoke test and was installed: the installed EXE is identical to the built one (SHA-256 `65df62b1...`).
 
-Not tested: these fixes on screen in the installed Hub, and the removal with a real browser.
+Not tested at that point: these fixes on screen in the installed Hub, and the removal with a real browser. The next section covers the first and third rows on screen.
+
+## Display fixes in the installed Hub on 2026-12-23
+
+Installed build of `9b3c96e` (EXE SHA-256 `65df62b1...`) on Windows 11 26300, dark appearance, operated with the owner's consent while a recorder logged client starts and ends.
+
+| Step | Result |
+|---|---|
+| **New profile**, **Codex**, **ChatGPT desktop app** | The note under **Client** shows both of its lines in full. The form was then discarded and no profile was created |
+| **Open profile** on a closed ChatGPT profile | **Running** appears, with **Launch requested** below the list and in the status bar |
+| **More**, **Quit this profile's client** | **Running** and both launch messages disappear, and the status bar shows **Client quit.** The recorder saw both client processes of that profile end |
+
+Not tested: the same steps in the light appearance, and the launch message after **Remove profile…**.
