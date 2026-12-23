@@ -344,5 +344,6 @@ Checked from source on Windows 11 26300 with Python 3.12.10, using synthetic pro
 - The full suite passed: 384 tests passed and 8 skipped, plus `test_thousand_profiles_filter_budget` run alone. Ruff reported no problems.
 - The screenshots in `docs/screenshots` were captured again in dark, light, compact and large-text variants. The empty list, an unavailable client, the error banner, the **More** menu, the form with an error and the import notice were reviewed in both appearances or in one of them, also at 760x560.
 - Installed provider versions match the ones recorded above for Claude Desktop, Codex Store, Claude Code, `agy` and Node. Codex CLI, Antigravity App and Antigravity IDE were not checked again.
+- The Windows EXE (SHA-256 `148315D3107899E29B62A68557006EC453E00605F28E25DFDBFF04B744CC0441`) and installer (`6F37A74D649EEC4000DC88AEC7FC5B01A9821BF936D7F658B35638744565B201`) were built from `3c00e04`, and the package smoke test passed. They are for local use, because the build used Python 3.12.10. Nuitka warned that the Qt plugin `qpdf.dll` is missing from the package.
 
-Not tested: macOS and Linux appearance, a screen reader, and a packaged build with these changes.
+Not tested: macOS and Linux appearance, a screen reader, and these changes in an installed Hub.
