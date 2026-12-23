@@ -813,12 +813,17 @@ def test_text_and_fixed_sizes_follow_a_larger_system_font(qapp):
 def test_inspector_badges_wrap_and_nothing_is_clipped(window, qtbot):
     from PySide6.QtCore import QPoint
     window.resize(1100, 600)
-    window.select_id(window.model.profiles[0].id)
+    identifier = window.model.profiles[0].id
+    window.select_id(identifier)
     qtbot.waitUntil(lambda: window.inspector.isVisible() and window.selected() is not None)
     window.inspection_finished(window.inspect_generation, Availability(True, "ok", "/synthetic/client"))
+    # The startup probe would hide a Running badge that is only forced visible, so let the probe report it.
+    qtbot.waitUntil(lambda: not window.running_probe)
+    window.service.running_profiles = Mock(return_value={identifier})
+    window.refresh_running()
+    qtbot.waitUntil(lambda: window.detail_running.isVisible())
     badges = (window.detail_badge, window.detail_running, window.detail_experimental)
-    for badge in badges:
-        badge.show()
+    window.detail_experimental.show()
     window.detail_folder.set_value("D:/synthetic/AppData/Local/AIProfileHub/sessions/" + "a" * 32)
     # As wide as the badges without gaps and margins, so they cannot share a row with any system font.
     window.inspector.setFixedWidth(sum(badge.sizeHint().width() for badge in badges))
@@ -830,6 +835,7 @@ def test_inspector_badges_wrap_and_nothing_is_clipped(window, qtbot):
         assert right <= width, f"{widget.text()} is clipped at {right} of {width}"
     rows = {widget.mapTo(window.inspector, QPoint(0, 0)).y() for widget in
             (window.detail_badge, window.detail_running, window.detail_experimental)}
+    assert all(badge.isVisible() for badge in badges)
     assert len(rows) > 1
 
 
