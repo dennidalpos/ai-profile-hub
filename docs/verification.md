@@ -410,3 +410,21 @@ Checked from the source at `3a88165` on Windows 11 26300 with Python 3.12.10, in
 Not tested: the installed Hub, a real client started from Details, the web and desktop launches, the appearance of the terminal window, **More** in the light appearance, a screen reader, and macOS and Linux.
 
 The installed Claude Desktop, Claude Code, Codex, Antigravity and Node versions were compared again before these checks and match the ones recorded earlier on this day. The `find_binary` function of Hub resolves each of these clients. Link handlers were not checked and no real client was started.
+
+## Codex sign-in return with the installed Hub on 2026-12-23
+
+The installed Hub was the local build of `8b1844b` (EXE SHA-256 `A97D12A133E187F45DA0A0EBB3916AFEA53CB2CED4C0FEC289750E2F8B424225`), opened from the Start menu on Windows 11 26300 and not elevated. The client was the Codex Store package 26.1218.5643.0. The owner pressed **Sign in** on a ChatGPT desktop profile and finished in Chrome. Hub's event log, the process list and the foreground process were recorded during the test; no link, credential or account data was read.
+
+| Time | Event |
+|---|---|
+| 20:35:21 | The client started with the profile's own `--user-data-dir` |
+| 20:35:26 | Hub was ready for the return (`sign-in-armed`) |
+| 20:37:00 | The browser opened the `codex` link and Hub received it (`codex-activation-received`) |
+| 20:37:06 | Hub passed the link to the profile that had started the sign-in (`profile-dispatched`) |
+| 20:37:11 | The window of that profile was in the foreground |
+
+- The owner confirmed that the profile was signed in and that its window came forward. Hub's own window was in the foreground for about 3 s before it.
+- `codex-default-dispatched` was not logged, so the link did not go to the original Codex app.
+- CODEX was assigned to Hub and CHATGPT had no default app.
+
+Not tested: a return while the original Codex app is open or while two Codex profiles are running, a Google return, a connector that returns through a `claude://` link, and the Antigravity sign-in success page.
