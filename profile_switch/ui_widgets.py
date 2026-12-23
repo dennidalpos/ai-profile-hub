@@ -98,7 +98,6 @@ class DetailRow(QWidget):
         self.caption.setWordWrap(False)
         self.caption.setProperty("caption", True)
         self.value = ElidedLabel()
-        self.value.setAccessibleName(caption)
         self.copy_button = None
         layout = QVBoxLayout(self)
         layout.setSpacing(0)
@@ -116,11 +115,14 @@ class DetailRow(QWidget):
 
     def set_value(self, text):
         self.value.set_full_text(text)
+        self.value.setAccessibleName(text)  # The text on screen may be shortened.
+        self.value.setAccessibleDescription(self.caption.text())
         self.setVisible(bool(text))
 
     def copy_value(self):
         QApplication.clipboard().setText(self.value.full_text())
         self.copy_button.setText("Copied")
+        announce(self.copy_button, f"{self.caption.text()} copied.")
         QTimer.singleShot(1500, self, self.reset_copy)
 
     def reset_copy(self):

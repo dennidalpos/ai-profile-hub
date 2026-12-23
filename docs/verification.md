@@ -585,3 +585,12 @@ The cut-off warning found in the previous section is fixed. Qt limits a dialog w
 - Rendered on Windows with the app's Fusion style and simulated screens: everything fits without a scroll bar in 1920×1040. In 1097×560 (light) and 1280×680 with large text (dark) the scroll bar is there, the end of the warning can be reached and **I understand** and the buttons are visible.
 
 Not tested: the window in the installed Hub, a real low or scaled screen, and macOS and Linux on screen.
+
+## Names and announcements for screen readers on 2026-12-24
+
+The gaps listed in the Ubuntu and screen reader section are closed, and "Profile not saved." now disappears with the form. Outcome messages are announced once; progress such as "Saving profile…" is only shown. In Details the name of each value is now the whole path and its caption is the description.
+
+- Eight new test cases fail on the code before the change. The full suite passed on Windows with Python 3.12 (424 passed, 8 skipped) and on Ubuntu 24.04 in WSL (419 passed, 13 skipped); ruff passed.
+- The tests read the names Qt exposes and record the announcements Hub sends.
+
+Not tested: how Narrator, NVDA or VoiceOver read them, the installed Hub, and macOS on screen.

@@ -176,6 +176,87 @@ def test_errors_expose_and_announce_the_message(window, monkeypatch):
     assert announcements == [message, banner.text()]
 
 
+@pytest.fixture
+def announced(monkeypatch):
+    messages = []
+
+    def record_event(event):
+        if isinstance(event, QAccessibleAnnouncementEvent):
+            messages.append(event.message())
+
+    monkeypatch.setattr(QAccessible, "updateAccessibility", record_event)
+    return messages
+
+
+def accessible_text(widget, kind=QAccessible.Text.Name):
+    return QAccessible.queryAccessibleInterface(widget).text(kind)
+
+
+def test_every_focusable_control_of_the_pages_has_a_name(window):
+    from PySide6.QtWidgets import QAbstractButton, QAbstractScrollArea, QLineEdit
+    window.search.setText("review")
+    assert accessible_text(window.search.findChild(QAbstractButton)) == "Clear search"
+    for page in (window.profiles_page, window.settings_page, window.inspector):
+        for control in page.findChildren(QAbstractScrollArea) + page.findChildren(QLineEdit):
+            if control.window() is window and control.focusPolicy() & Qt.FocusPolicy.TabFocus:
+                assert accessible_text(control), control
+    assert accessible_text(window.settings_page) == "Settings"
+
+
+def test_details_expose_the_whole_path_and_confirm_a_copy(window, qtbot, announced):
+    path = "C:/synthetic/" + "long folder/" * 20 + "client.exe"
+    window.detail_executable.set_value(path)
+    value = window.detail_executable.value
+    assert accessible_text(value) == path
+    assert accessible_text(value, QAccessible.Text.Description) == "Executable"
+    window.detail_executable.copy_value()
+    assert announced == ["Executable copied."]
+
+
+def test_the_client_note_describes_the_client_field(window):
+    window.new_profile()
+    editor = window.editor
+    for client in range(editor.target.count()):
+        editor.target.setCurrentIndex(client)
+        assert editor.hint.text()
+        assert accessible_text(editor.target, QAccessible.Text.Description) == editor.hint.text()
+
+
+def test_outcomes_are_announced_and_progress_is_not(window, qtbot, monkeypatch, announced):
+    window.new_profile()
+    window.editor.name.setText("Announced")
+    window.editor.save()
+    qtbot.waitUntil(lambda: not window.busy)
+    assert "Profile saved. Open it to continue in the client." in announced
+    monkeypatch.setattr(QMessageBox, "question", lambda *_: QMessageBox.StandardButton.Yes)
+    monkeypatch.setattr(ui.shortcuts, "create_shortcut", lambda *_: "/synthetic/Shortcut")
+    window.make_shortcut("Synthetic", [])
+    qtbot.waitUntil(lambda: not window.busy)
+    assert "Shortcut created: /synthetic/Shortcut" in announced
+    window.transfer_failed(ui.TransferCancelled())
+    assert announced[-1] == "Transfer cancelled. Nothing was copied."
+    assert not any("…" in message for message in announced)
+
+
+def test_an_empty_search_is_announced_once(window, announced):
+    window.search.setText("zz")
+    window.search.setText("zzz")
+    assert announced == ["No matching profiles. Try a different search or clear the filters."]
+    window.clear_filters()
+    window.search.setText("zz")
+    assert len(announced) == 2
+
+
+@pytest.mark.parametrize("leave", ["show_profiles", "show_settings", "new_profile"])
+def test_profile_not_saved_disappears_with_the_form(window, monkeypatch, leave):
+    monkeypatch.setattr(QMessageBox, "question", lambda *_: QMessageBox.StandardButton.Discard)
+    window.new_profile()
+    window.editor.save()
+    assert window.statusBar().currentMessage() == "Profile not saved."
+    getattr(window, leave)()
+    assert window.statusBar().currentMessage() == ui.READY_MESSAGE
+
+
 def test_background_batch_remains_responsive_and_retries_only_failures(window, qtbot):
     entered, release = Event(), Event()
     main_thread = get_ident()

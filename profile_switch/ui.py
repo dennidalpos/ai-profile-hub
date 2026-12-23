@@ -9,7 +9,7 @@ from threading import Event
 
 from PySide6.QtCore import QEvent, QItemSelectionModel, QSortFilterProxyModel, QThreadPool, QTimer, Qt
 from PySide6.QtGui import QAction, QIcon, QKeySequence
-from PySide6.QtWidgets import (QApplication, QButtonGroup, QComboBox, QDialog, QFileDialog, QFrame, QHBoxLayout, QHeaderView, QInputDialog, QLineEdit, QMainWindow, QMenu, QMessageBox,
+from PySide6.QtWidgets import (QAbstractButton, QApplication, QButtonGroup, QComboBox, QDialog, QFileDialog, QFrame, QHBoxLayout, QHeaderView, QInputDialog, QLineEdit, QMainWindow, QMenu, QMessageBox,
     QPushButton, QScrollArea, QSizePolicy, QSplitter, QStackedWidget, QTableView, QVBoxLayout, QWidget)
 
 from .app import ERRORS
@@ -36,7 +36,7 @@ LINK_RETRY_MS = 3000
 HANDLER_WAIT_SECONDS = 2  # The window waits this long at most for another Hub that changes the link handlers.
 ADMIN_WARNING = ("Hub is running as administrator. Clients opened from it also run as administrator, and browser links "
                  "may not reach it. Close Hub and open it again from the Start menu.")
-from .ui_editor import ProfileEditor
+from .ui_editor import NOT_SAVED_MESSAGE, ProfileEditor
 from .ui_transfer import TransferDialog, TransferProgressDialog
 from .ui_widgets import DetailRow, ProfileFilter, announce, button, label, section, set_badge, status_badge
 
@@ -128,6 +128,7 @@ class Launcher(QMainWindow):
         navigation.addStretch()
         shell_layout.addWidget(rail)
         self.pages = QStackedWidget()
+        self.pages.currentChanged.connect(self.forget_not_saved)
         self.pages.setObjectName("workspace")
         workspace = QWidget()
         workspace_layout = QVBoxLayout(workspace)
@@ -167,6 +168,7 @@ class Launcher(QMainWindow):
         self.details_result = label("", muted=True)
         self.details_result.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
         self.details_result_scroll = QScrollArea()
+        self.details_result_scroll.setAccessibleName("Result")
         self.details_result_scroll.setWidgetResizable(True)
         self.details_result_scroll.setWidget(self.details_result)
         self.details_result_scroll.setMaximumHeight(scaled(115))
@@ -231,6 +233,7 @@ class Launcher(QMainWindow):
         self.search.setPlaceholderText("Search profiles")
         self.search.setAccessibleName("Search profiles")
         self.search.setClearButtonEnabled(True)
+        self.search.findChild(QAbstractButton).setAccessibleName("Clear search")
         self.product_filter = QComboBox()
         self.product_filter.setAccessibleName("Filter by product")
         self.product_filter.addItem("All products", "")
@@ -310,6 +313,7 @@ class Launcher(QMainWindow):
         self.result_text = label("", muted=True)
         self.result_text.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
         self.result_scroll = QScrollArea()
+        self.result_scroll.setAccessibleName("Result")
         self.result_scroll.setWidgetResizable(True)
         self.result_scroll.setWidget(self.result_text)
         self.result_scroll.setMaximumHeight(scaled(115))
@@ -353,6 +357,7 @@ class Launcher(QMainWindow):
             layout.addWidget(row)
         layout.addStretch()
         scroll = QScrollArea()
+        scroll.setAccessibleName("Profile details")
         scroll.setWidgetResizable(True)
         scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         for text in (self.detail_title, self.detail_meta, self.detail_state):
@@ -391,6 +396,7 @@ class Launcher(QMainWindow):
     def build_settings(self):
         content = QWidget()
         self.settings_page = QScrollArea()
+        self.settings_page.setAccessibleName("Settings")
         self.settings_page.setWidgetResizable(True)
         self.settings_page.setFrameShape(QFrame.Shape.NoFrame)
         self.settings_page.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
@@ -619,10 +625,13 @@ class Launcher(QMainWindow):
         self.open_button.setVisible(bool(visible))
         self.splitter.setVisible(bool(visible))
         self.table.setVisible(bool(visible))
+        newly_empty = self.empty_page.isHidden() and not visible
         self.empty_page.setVisible(not visible)
         self.empty_title.setText("No matching profiles" if total else "Add your first profile")
         if total:
             self.empty_notice.setText("Try a different search or clear the filters.")
+            if newly_empty:  # Once, not at every key typed.
+                announce(self.empty_title, f"{self.empty_title.text()}. {self.empty_notice.text()}")
         else:
             self.empty_notice.setText("Each profile keeps its own sign-in, settings and history for one client.")
         self.move_inspector()
@@ -745,7 +754,7 @@ class Launcher(QMainWindow):
             elif not discovery:
                 self.report_error(error)
             else:
-                self.statusBar().showMessage(f"Client check failed: {error}. Refresh detection to retry.")
+                self.notify(f"Client check failed: {error}. Refresh detection to retry.")
             return
         callback(result)
 
@@ -756,6 +765,16 @@ class Launcher(QMainWindow):
         self.statusBar().showMessage(notice)
         self.update_actions()
         self.submit(function, completed, on_error=on_error)
+
+    def forget_not_saved(self, _index):
+        """The message belongs to the profile form; it says nothing about the page shown next."""
+        if self.statusBar().currentMessage() == NOT_SAVED_MESSAGE:
+            self.statusBar().showMessage(READY_MESSAGE)
+
+    def notify(self, message):
+        """Show the outcome of an action in the status bar and tell screen readers; progress is only shown."""
+        self.statusBar().showMessage(message)
+        announce(self.statusBar(), message)
 
     def report_error(self, error):
         message = str(error)
@@ -823,8 +842,7 @@ class Launcher(QMainWindow):
         message = f"Launch requested for {requested} {'profile' if requested == 1 else 'profiles'}."
         if self.last_failed:
             message += f" {len(self.last_failed)} failed."
-        self.statusBar().showMessage(message)
-        announce(self.statusBar(), message)
+        self.notify(message)
         self.update_actions()
         if login and len(results) == 1 and results[0].processes:
             profile = self.store.profile(results[0].profile_id)
@@ -962,7 +980,7 @@ class Launcher(QMainWindow):
         if self.links_owned == set(LINK_MODULES):
             self.link_timer.stop()
         if claimed and not (handler_selected() and codex_links.handler_selected()):
-            self.statusBar().showMessage(
+            self.notify(
                 "To return sign-ins and connector authorizations to your profiles, choose AI Profile Hub Claude Links "
                 "and AI Profile Hub Codex Links in Windows Default apps.")
 
@@ -1062,7 +1080,7 @@ class Launcher(QMainWindow):
                 f"More than one {label} profile is running. Choose the profile that started this sign-in or "
                 "connection; the link carries its authorization.", names, 0, False)
             if not chosen:
-                self.statusBar().showMessage("The link was not opened in any profile.")
+                self.notify("The link was not opened in any profile.")
                 return
             target = targets[names.index(name)]
         forward = self.forward_claude_return if key == "claude" else self.forward_codex_return
@@ -1075,17 +1093,17 @@ class Launcher(QMainWindow):
         try:
             codex_links.forward_profile_link(self.store, profile_id, link)
         except ERRORS:
-            self.statusBar().showMessage("Could not send the Codex link to the selected profile. Start Sign in again.")
+            self.notify("Could not send the Codex link to the selected profile. Start Sign in again.")
             raise
-        self.statusBar().showMessage("Codex link sent to the selected desktop profile. Verify the account in Codex.")
+        self.notify("Codex link sent to the selected desktop profile. Verify the account in Codex.")
 
     def forward_claude_return(self, profile_id, link):
         try:
             forward_profile_link(self.store, profile_id, link)
         except ERRORS:
-            self.statusBar().showMessage("Could not send the Claude link to the selected profile. Start Sign in again.")
+            self.notify("Could not send the Claude link to the selected profile. Start Sign in again.")
             raise
-        self.statusBar().showMessage("Claude link sent to the selected Claude Desktop profile. Verify the account in Claude.")
+        self.notify("Claude link sent to the selected Claude Desktop profile. Verify the account in Claude.")
 
     def retry_failed(self):
         profiles = [p for p in self.store.profiles() if p.id in self.last_failed]
@@ -1093,7 +1111,7 @@ class Launcher(QMainWindow):
             self.last_failed = []
             self.retry_button.hide()
             self.details_retry.hide()
-            self.statusBar().showMessage("The failed profiles no longer exist. Nothing to retry.")
+            self.notify("The failed profiles no longer exist. Nothing to retry.")
             return
         self.launch(login=self.last_login, profiles=profiles)
 
@@ -1160,17 +1178,17 @@ class Launcher(QMainWindow):
     def transfer_failed(self, error):
         self.close_progress()
         if isinstance(error, TransferCancelled):
-            self.statusBar().showMessage("Transfer cancelled. Nothing was copied.")
+            self.notify("Transfer cancelled. Nothing was copied.")
         elif isinstance(error, ClientRunningError) and self.transfer_profile is not None:
             self.offer_close(self.transfer_profile, error.processes,
-                             lambda: self.statusBar().showMessage("Client closed. Start the transfer again."))
+                             lambda: self.notify("Client closed. Start the transfer again."))
         else:
             self.report_error(error)
 
     def confirm_transfer(self, profile, keys, direction, plan):
         self.close_progress()
         if self.transfer_cancel.is_set():
-            self.statusBar().showMessage("Transfer cancelled. Nothing was copied.")
+            self.notify("Transfer cancelled. Nothing was copied.")
             return
         if not plan.files:
             QMessageBox.information(self, "Nothing to copy",
@@ -1192,7 +1210,7 @@ class Launcher(QMainWindow):
         box.setDefaultButton(QMessageBox.StandardButton.Cancel)
         box.exec()
         if box.clickedButton() is not proceed:
-            self.statusBar().showMessage("Transfer cancelled. Nothing was copied.")
+            self.notify("Transfer cancelled. Nothing was copied.")
             return
         self.transfer_cancel = Event()
         self.transfer_total, self.transfer_size = plan.files, plan.size
@@ -1213,8 +1231,7 @@ class Launcher(QMainWindow):
                 details += f"\n\n{title}:\n" + "\n".join(entries[:20])
         self.result_text.setText(details)
         self.result_scroll.show()
-        self.statusBar().showMessage("Transfer finished. Restart the client to see the changes.")
-        announce(self.statusBar(), "Transfer finished.")
+        self.notify("Transfer finished. Restart the client to see the changes.")
 
     def saved(self, identifier):
         self.service.invalidate()
@@ -1224,7 +1241,7 @@ class Launcher(QMainWindow):
         self.show_profiles()
         self.select_id(identifier)
         self.selection_changed()
-        self.statusBar().showMessage("Profile saved. Open it to continue in the client.")
+        self.notify("Profile saved. Open it to continue in the client.")
 
     def remove_profile(self):
         profile = self.selected()
@@ -1246,7 +1263,7 @@ class Launcher(QMainWindow):
         self.last_failed = [failed for failed in self.last_failed if failed in known]
         self.forget_launch(identifier)
         self.error_banner.hide()  # It may still show why an earlier attempt failed.
-        self.statusBar().showMessage("Profile removed.")
+        self.notify("Profile removed.")
 
     def choose_browser(self):
         path, _filter = QFileDialog.getOpenFileName(self, "Choose Chrome or Chromium")
@@ -1267,7 +1284,7 @@ class Launcher(QMainWindow):
 
     def make_shortcut(self, title, arguments):
         self.mutate("Creating shortcut…", lambda: shortcuts.create_shortcut(title, arguments),
-                    lambda path: self.statusBar().showMessage(f"Shortcut created: {path}"), on_error=self.report_error)
+                    lambda path: self.notify(f"Shortcut created: {path}"), on_error=self.report_error)
 
     def quit_client(self, _checked=False):
         """Soft quit of this profile's desktop client only; it also stops apps that stay in the tray."""
@@ -1282,8 +1299,7 @@ class Launcher(QMainWindow):
             else:
                 message = "Client quit."
                 self.forget_launch(profile.id)
-            self.statusBar().showMessage(message)
-            announce(self.statusBar(), message)
+            self.notify(message)
             self.refresh_running()
 
         self.mutate("Quitting client…", lambda: self.service.quit_profile(profile), done, on_error=self.report_error)
@@ -1301,7 +1317,7 @@ class Launcher(QMainWindow):
 
         def done(result):
             rewritten, removed, _backup = result
-            self.statusBar().showMessage(f"Sessions repaired: {rewritten} re-pointed, {removed} removed.")
+            self.notify(f"Sessions repaired: {rewritten} re-pointed, {removed} removed.")
 
         self.mutate("Repairing sessions…", lambda: self.service.repair_sessions(profile), done, on_error=self.report_error)
 
@@ -1329,7 +1345,7 @@ class Launcher(QMainWindow):
         def restored(page_error):
             self.restore_ending = False
             if page_error is None:
-                self.statusBar().showMessage(message)
+                self.notify(message)
             else:
                 self.report_error(page_error)
 
@@ -1384,7 +1400,7 @@ class Launcher(QMainWindow):
     def closeEvent(self, event):
         if self.busy:
             event.ignore()
-            self.statusBar().showMessage("Wait for the current operation to finish before closing.")
+            self.notify("Wait for the current operation to finish before closing.")
             return
         if not self.closing:
             self.closing = True

@@ -15,6 +15,8 @@ from .qt_support import (scaled)
 
 from .ui_widgets import NoteLabel, announce, button, label
 
+NOT_SAVED_MESSAGE = "Profile not saved."
+
 
 class ProfileEditor(QWidget):
     def __init__(self, launcher, profile):
@@ -151,6 +153,7 @@ class ProfileEditor(QWidget):
         self.hint.setText("Opens in its own Chrome or Chromium session. Sign in on the website." if target.kind == "web" else
                           "Opens in a terminal with its own settings." if target.kind == "cli" else
                           "Opens the desktop app with its own data folder. Quit other instances before you sign in, then check the account in the app.")
+        self.target.setAccessibleDescription(self.hint.text())
 
     def save(self):
         if self.launcher.busy:
@@ -202,7 +205,7 @@ class ProfileEditor(QWidget):
         if self.launcher.pages.currentWidget() != self:
             self.launcher.report_error(message)
             return
-        self.launcher.statusBar().showMessage("Profile not saved.")
+        self.launcher.statusBar().showMessage(NOT_SAVED_MESSAGE)
         if field is not None:
             field.setFocus()
         announce(self.error, message)
