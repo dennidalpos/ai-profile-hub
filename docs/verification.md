@@ -478,6 +478,19 @@ Same installed Hub and Codex Store versions as in the sign-in test above. With t
 | **More**, then **Quit this profile's client** | The client ended after about 11 s, **Running** disappeared and the status bar showed **Client quit.** The two running Claude Desktop profiles stayed open |
 
 - The launch message stayed on the page after the client had quit.
-- Codex keeps one file per Windows user for its Chrome extension, `%LOCALAPPDATA%\OpenAI\extension\com.openai.codexextension.json`. It was written 10 s after this launch and names the extension host inside the folder of the profile that was opened. The extension therefore appears to follow the Codex profile opened last. Hub does not manage this file. What happens with several profiles, or after a profile is removed, was not tested.
+- Codex keeps one file per Windows user for its Chrome extension, `%LOCALAPPDATA%\OpenAI\extension\com.openai.codexextension.json`. It was written 10 s after this launch and names the extension host inside the folder of the profile that was opened. The extension therefore appears to follow the Codex profile opened last. Hub does not manage this file. See the section below.
 
 Not tested: a screen reader, **More** on web and terminal profiles in the installed Hub, and macOS and Linux.
+
+## Codex browser extension and profiles on 2026-12-23
+
+Codex Store 26.1218.5643.0 on Windows 11 26300. The shared file, the registry entry, the running processes and named pipes were read, and the code in the installed package was inspected. No client was started for this check.
+
+- **Registration.** `HKCU\Software\Google\Chrome\NativeMessagingHosts\com.openai.codexextension` points to the one file described above. According to the code, Codex writes the file and the registry entry again when it starts with the Chrome plugin installed in that `CODEX_HOME`, and when the profile's cached copy of the plugin changes.
+- **Connection.** The browser starts `extension-host.exe` from the registered profile, and the host opens a named pipe under `codex-browser-use`, a name that does not contain the profile. The pipe was present with no Codex window open. In the code the extension has a global discovery scope, so any Codex profile can find it. Pointing the file at another profile would not separate the profiles.
+- **Removing a profile.** Tested with `Store.delete` in a temporary store, with a copy of `ping.exe` running as `extension-host.exe` through the same `latest` junction. The removal succeeded, the synthetic sign-in file was deleted at once, and only the running EXE was left in the `.deleting` folder. The next `Store` start after the program had ended removed it. The shared file is not changed, so it can name a missing folder until another Codex window registers itself.
+- The package also contains a code path that registers a shared `codex-chrome-native-host.exe` alias instead of the profile's copy. It was not in use here.
+
+The owner chose to document this limit without changing Hub.
+
+Not tested: two Codex profiles using the extension at the same time, a real removal while the browser runs the host, recovery of the extension after a removal, Microsoft Edge, and macOS and Linux.
