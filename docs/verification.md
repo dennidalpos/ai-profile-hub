@@ -298,3 +298,21 @@ Source commits `24df1d0`, `8c24d99` and `dc12f0f`, checked on Windows 11 26300 w
 - `tests/test_ui.py` starts real Windows process queries. Run it in one process: split into parallel parts, or on a PC at full load, it fails with `waitUntil` timeouts that are not regressions.
 
 Not tested: these changes in an installed Hub, with the real registry, with two Hub programs in different folders, or with a screen reader. With UAC turned off, or with the built-in Administrator account, the warning is expected to stay on even after a normal start.
+
+## Link handler steps, UI tests and provider versions on 2026-12-23
+
+Source commits `ef9aeb6`, `6fca5e3` and `5fc8195`, checked on Windows 11 26300 with Python 3.12.10.
+
+- At `5fc8195` the full suite passed: 381 tests passed and 8 skipped, plus `test_thousand_profiles_filter_budget` run alone. Ruff reported no problems.
+- Changes to a link handler and to Hub's record of it are now one step. Tests cover Hub closing while a register flag runs (both orders), a Hub that starts during a restore, a second restore that fails, and a handler registered by the user during a pending sign-in. They use the real relays with a fake registry. A separate review found two defects, corrected before the commit.
+- `tests/test_ui.py` no longer starts real Windows process queries, so it can run in parallel parts. This replaces the limit recorded on 2026-12-22. One test in `tests/test_services.py` covers the real query.
+- The CI failures of `dc12f0f` (macOS 3.11) and `9506f5e` (Ubuntu 3.13) came from one test that closed the window before its background check had started. `ef9aeb6` corrects the test.
+- The Windows EXE (SHA-256 `C922748F0D02474487E388201B75AF29628782C6B7661D3853C9B8C278C91F51`) and installer (`4C175A29C25F69C8C4BEFC01B2D7D16053C96BE42657A7CD0623355B1A08937B`) were built from `5fc8195`, and the package smoke test passed. They are for local use, because the build used Python 3.12.10. The Windows CI job of `dc12f0f` ran Python 3.13.17, the version the notices were reviewed for.
+
+Provider versions compared with 2026-12-22:
+
+- Claude Desktop (Store) moved from 19.56994.0.0 to 19.56994.1.0. The first page of the [Claude changelog](https://claude.com/changelog) does not mention it. The executable is still `app\Claude.exe` and Hub's `find_binary` resolves it. Two profiles opened from the installed Hub were running on this version, each with its own `--user-data-dir`, and both folders were being written. Hub is not affected.
+- Unchanged: Codex Store 26.1215.9514.0, Codex CLI 0.179.0, Antigravity App 2.42.0, Antigravity IDE 2.10.0, Claude Code 2.1.351, `agy` 1.6.2 and Node 26.15.1. Hub resolves each of these clients. Gemini CLI and Qwen are not installed. The `copilot` command is the VS Code shim and was not run.
+- Both Hub link handlers were registered while Hub was open. Read them from a terminal outside Claude Desktop: a process started by the packaged app can see an older private copy of the registry, which here lacked the Codex entry.
+
+Not tested: these changes in an installed Hub or with the real registry, and sign-in returns.

@@ -227,6 +227,8 @@ On macOS and Linux:
 
 Ready-to-copy packages go in `setups/`. On Windows, `setup.cmd` replaces `setups/ai-profile-hub/ai-profile-hub.exe`. Close any running copy at that path before replacing it. If Windows blocks replacement, the compiled EXE is still available under `deployment/native/package/`. The Windows EXE contains the Python and Qt runtimes and can be copied by itself. On macOS and Linux, the build replaces `setups/ai-profile-hub/`. Copy the complete app bundle or package folder on those platforms. The browser and provider clients are separate installations. Verification evidence goes in `dist/`.
 
+Packages for distribution come from the manual **Release candidate evidence** workflow (`.github/workflows/release-candidate.yml`), not from a local build. On Windows its Python version must match `REVIEWED_WINDOWS_PYTHON` in `scripts/build.py`, the version that `THIRD_PARTY_NOTICES.md` was reviewed for. With any other version the build prints a warning: keep such a package for your own use, or review the notices before you distribute it.
+
 ### Installers
 
 After the package, the setup scripts build the installers for the same system in `setups/installers/`. Each one adds a desktop shortcut, and none touches profile data, which lives outside the installation.
