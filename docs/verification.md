@@ -555,3 +555,24 @@ Installed Hub build of `9b3c96e`, Codex Store 26.1218.5643.0 and Google Chrome o
 - Opening another profile that has the plugin is therefore not always enough. Why the file was not rewritten is unknown.
 
 Not tested: a full Chrome restart with a valid shared file, the other existing Codex profile, and installing the Chrome plugin again.
+
+## Ubuntu in WSL and names exposed to screen readers on 2026-12-24
+
+Source at `38bd333` (same app code as `9b3c96e`), PySide6 6.12.1. No client was started and no code was changed.
+
+**Ubuntu 24.04.5 in WSL, Python 3.12.3**, from a temporary copy that was deleted afterwards:
+
+- 404 tests passed and 13 were skipped, all of them Windows-only; `test_thousand_profiles_filter_budget` passed on its own. The suite was run twice with the same result.
+- `scripts/capture_ui.py` completed for the dark, light, narrow and large-text variants with the offscreen plugin and on the WSLg Wayland display. In the images that were looked at, both appearances are readable, the check boxes are visible and the note under **Client** is shown in full.
+- **Import settings from original…** cuts off its warning text on an 800×800 offscreen screen: the first and last lines are cut in half and the end is missing. It fitted on the larger Wayland screen. Not checked on a small or scaled Windows screen.
+- The `xcb` plugin did not start, because `libxcb-cursor0` is not installed there.
+
+**Names exposed on Windows 11**, read from Qt's accessibility interface with a synthetic store. This is not a listening test and the Windows UI Automation tree was not read.
+
+- Exposed with a name: the search field, both filters, the column headers and cells including **Running**, the buttons, the entries of **More** and the fields of the profile form. A validation error is announced, becomes the description of its field and moves the focus there.
+- Without a name: the clear button of the search field, and the scroll areas of Details and Settings, which can take the focus.
+- The paths in Details have only their caption as a name; the path itself is in the description. The note under **Client** is not linked to the field.
+- Hub sends no announcement for "Profile saved", "Profile removed" or a search without results; they are only shown.
+- "Profile not saved." stays in the status bar after the form is left and a new one is opened.
+
+Not tested: a real screen reader, macOS, a full Linux desktop, `xcb`, and real clients on Linux.
