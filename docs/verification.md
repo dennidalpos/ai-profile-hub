@@ -437,3 +437,30 @@ Same Hub and Codex versions as in the sign-in test above. The owner narrowed the
 - The owner reported no error on the Details page. The text of the message was not recorded.
 
 Not tested: **Open profile** from Details on a profile that is not running, with a real client in the installed Hub. A first attempt left no new process in the recording and is not counted.
+
+## Provider updates and live launches on 2026-12-23 (evening)
+
+Five clients were updated after the comparison recorded above. Versions were read on Windows 11 26300 with `Get-AppxPackage`, `--version` and the uninstall entries.
+
+| Client | Before | Now | Release notes | Effect on Hub |
+|---|---|---|---|---|
+| Codex desktop (Store) | 26.1215.9514.0 | 26.1218.5643.0 | Not listed in the part of the [changelog](https://learn.chatgpt.com/docs/changelog) that was read; the newest desktop version there is 26.1209 | None found. The executable is still `app\ChatGPT.exe` and the package still declares only the `codex` link |
+| Antigravity App | 2.42.0 | 2.43.0 | [Changelog](https://antigravity.google/docs/changelog.md): Restricted Mode for untrusted folders, several accounts for cloud plugins, signed `ripgrep` and Python binaries on Windows | None found |
+| Codex CLI | 0.179.0 | 0.180.0 | [Release](https://github.com/openai/codex/releases/tag/rust-v0.180.0): new `codex exec` options; no `CODEX_HOME` or `CODEX_SQLITE_HOME` change listed | None found |
+| Claude Code | 2.1.351 | 2.1.356 | [Changelog](https://github.com/anthropics/claude-code/blob/main/CHANGELOG.md): new default models, sign-in fixes; 2.1.352 warns when `CLAUDE_CONFIG_DIR` starts with `~` | None found; Hub passes an absolute path |
+| Antigravity CLI (`agy`) | 1.6.2 | 1.6.3 | [Changelog](https://raw.githubusercontent.com/google-antigravity/antigravity-cli/main/CHANGELOG.md): Windows fixes for locked files, plugin folders and self-update | None found |
+
+Unchanged: Claude Desktop 19.56994.1.0, Antigravity IDE 2.10.0 and Node 26.15.1. `find_binary` resolves every installed client. Gemini CLI, Qwen and Copilot CLI are not installed; `copilot` is the VS Code shim. No duplicate of `claude` or `agy` was found on `PATH`; `codex` is not on `PATH` and Hub finds it in its WinGet folder.
+
+With the owner's consent the two updated desktop clients were started once from the source at `f6398e0`, through `ProfileService.launch`, with new profiles in a temporary store and without signing in. The owner's Hub and two Claude Desktop profiles stayed open.
+
+| Client | Version | Running detected after | Processes | Quit |
+|---|---|---|---|---|
+| Codex desktop (Store) | 26.1218.5643.0 | 7.3 s | 16 | 13.0 s |
+| Antigravity App | 2.43.0 | 0.8 s | 8 | 1.8 s |
+
+- Every `--user-data-dir` argument in the two process trees pointed to the temporary profile, and each client wrote files there.
+- **Quit** ended every process of both profiles; none refused. No client or Hub process that was running before a launch ended during it.
+- No `CODEX_*` value was left in `HKCU\Environment`. After the launches the `claude` and `codex` links still belonged to the installed Hub, `chatgpt` had no default app, and the registered commands of the `antigravity` and `antigravity-ide` links pointed to the installed Antigravity App and IDE.
+
+Not tested: signing in to Antigravity, sessions of the three updated CLIs beyond `--version`, and the launches from the packaged EXE.
