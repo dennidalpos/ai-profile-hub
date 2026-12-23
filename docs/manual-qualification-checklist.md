@@ -24,7 +24,7 @@ These checks need a real machine or account and cannot be automated. Record the 
 - [ ] Confirm the Claude and Codex relay log events can be told apart.
 
 ## Link handlers with several Hub windows (Windows)
-Start Hub normally, not as administrator. The harmless probe is `Start-Process 'claude://claude.ai/new'`.
+Start Hub from the Start menu, not as administrator and not from the last page of the setup. The harmless probe is `Start-Process 'claude://claude.ai/new'`. Read the registry from a normal terminal: a shell inside the packaged Claude Desktop can show an older private copy.
 - [ ] Open two Hub windows, close the first, wait five seconds and open the probe: the second window delivers it.
 - [ ] With two windows open, choose **Restore original link handlers** in one and close the other: the Hub entries do not come back until Hub is started again.
 - [ ] With Hub open, run `ai-profile-hub.exe --register-claude-links`, then close Hub: the entry is still registered. Remove it with `--unregister-claude-links`.
@@ -32,6 +32,7 @@ Start Hub normally, not as administrator. The harmless probe is `Start-Process '
 ## Administrator warning (Windows)
 - [ ] Start Hub with **Run as administrator**: the warning is visible on every page and Hub stays usable.
 - [ ] Close it and open it from the Start menu: there is no warning.
+- [ ] Run the setup with a double-click in Explorer and open Hub from its last page: record whether the warning appears.
 
 ## Running client popup
 - [ ] With a desktop client running, start **Sign in**, an import and an export in turn: each lists the process names and PIDs.
