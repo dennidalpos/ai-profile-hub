@@ -362,8 +362,28 @@ The Windows EXE (SHA-256 `9324EBBC10C7B5984D2AE97658E702B7EAF720DEBDA76E0571A007
 | Narrow window | **Details** appeared and its page had **Open profile**, which was not pressed |
 | **Appearance** list | The last entry, **Dark**, was cut off. Fixed in the source after this check; the filters had the same defect |
 
-- The setup ran elevated although it was started from Explorer, which was not elevated. Starting it from a link in Claude Desktop is therefore not the cause. What elevates it is still unknown.
+- The setup ran elevated although it was started from Explorer, which was not elevated. Starting it from a link in Claude Desktop is therefore not the cause. What elevated it is unknown; see the setup rights check below.
 
 The two fixes are in `dfebffa`. The Windows EXE (SHA-256 `8467A3CCFEEB1CDFC468A3239B7C161F0AFB4B02D72E261500F2650601304EAB`) and installer (`8159CD360B8FE14D6F0C99DDD47346819D375F8316DEA9D0024D6F50272928D6`) were built from it on the same day with Python 3.12.10, for local use, and the package smoke test passed. The owner installed the build; the installed EXE has the same SHA-256, Hub was not elevated and the Default apps reminder was not shown. In dark and light, the accent bar followed Ctrl and the down arrow after a click in the **Client** column, and the **Appearance** list showed all three entries. The product and client filters showed all their entries in dark.
 
 Not tested: **More** on a web and a terminal profile, **Open profile** on the Details page, a screen reader, and macOS and Linux appearance.
+
+## Setup rights check on 2026-12-23
+
+The elevated start of the setup seen at 11:37 was investigated on the same PC (Windows 11 26300) and could not be reproduced. The rights were read from the process tokens.
+
+| Start | Result |
+| --- | --- |
+| Setup with `/HELP`, under its own name and as `hubtest.exe`, started directly and through the Windows shell | Not elevated |
+| Setup with `/HELP`, started by the running Explorer | Not elevated |
+| Double-click with Hub open | Setup and its installation process not elevated |
+| First double-click on a setup built one minute earlier, with Hub open, installed to the end | Setup, its installation process and the Hub opened from the last page not elevated |
+
+- The setup manifest asks for `asInvoker`. No `RUNASADMIN` compatibility setting, Image File Execution Options entry or `__COMPAT_LAYER` value applies to it.
+- UAC on this PC elevates administrators without a prompt, so a start with **Run as administrator** would not be noticed. That it happened at 11:37 is not proven.
+
+The setup of the last row was built from `8b1844b`, which has the same app code as `dfebffa`, with Python 3.12.10, for local use: EXE SHA-256 `A97D12A133E187F45DA0A0EBB3916AFEA53CB2CED4C0FEC289750E2F8B424225`, installer `5CC6DE98B8E6E5641418D589F89A77E36466029996A54CF50AA0B3F17DE4A4F0`. The package smoke test passed and the installed EXE has the same SHA-256. The display checks were not repeated on it.
+
+Not tested: a start from a link in Claude Desktop with the rights being recorded.
+
+In the CI run of `dfebffa` (51314512492) every job passed except macOS with Python 3.13, which GitHub cancelled before it started because no runner was available.
