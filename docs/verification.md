@@ -364,4 +364,6 @@ The Windows EXE (SHA-256 `9324EBBC10C7B5984D2AE97658E702B7EAF720DEBDA76E0571A007
 
 - The setup ran elevated although it was started from Explorer, which was not elevated. Starting it from a link in Claude Desktop is therefore not the cause. What elevates it is still unknown.
 
-Not tested: **More** on a web and a terminal profile, **Open profile** on the Details page, a screen reader, macOS and Linux appearance, and the two fixes in an installed Hub.
+The two fixes are in `dfebffa`. The Windows EXE (SHA-256 `8467A3CCFEEB1CDFC468A3239B7C161F0AFB4B02D72E261500F2650601304EAB`) and installer (`8159CD360B8FE14D6F0C99DDD47346819D375F8316DEA9D0024D6F50272928D6`) were built from it on the same day with Python 3.12.10, for local use, and the package smoke test passed. The owner installed the build; the installed EXE has the same SHA-256, Hub was not elevated and the Default apps reminder was not shown. In dark and light, the accent bar followed Ctrl and the down arrow after a click in the **Client** column, and the **Appearance** list showed all three entries. The product and client filters showed all their entries in dark.
+
+Not tested: **More** on a web and a terminal profile, **Open profile** on the Details page, a screen reader, and macOS and Linux appearance.
