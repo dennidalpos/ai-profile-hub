@@ -316,3 +316,23 @@ Provider versions compared with 2026-12-22:
 - Both Hub link handlers were registered while Hub was open. Read them from a terminal outside Claude Desktop: a process started by the packaged app can see an older private copy of the registry, which here lacked the Codex entry.
 
 Not tested: these changes in an installed Hub or with the real registry, and sign-in returns.
+
+## Live link tests with the installed Hub on 2026-12-23
+
+The owner installed the build of `5fc8195` recorded above; the installed EXE has the same SHA-256. The tests ran on Windows 11 26300 with the real registry and two signed-in Claude Desktop profiles running (Store 19.56994.1.0). The registry, Hub's settings and the event log were read after each step from a terminal outside Claude Desktop.
+
+| Test | Result |
+|---|---|
+| Hub running as administrator | The warning was visible on every page |
+| Hub opened from the Start menu | Not elevated |
+| Two windows, first one closed | The second took over after 2.6 s. A `claude://claude.ai/new` link reached it, Hub asked which profile should receive it, and it opened in the chosen one |
+| **Restore original link handlers** with two windows | Both entries were removed. The other window did not register them again in 46 s, nor in the 10 s after the window that received the links closed |
+| New start after the restore | Both entries were registered again |
+| `--register-claude-links` with Hub open, then Hub closed | The Claude entry stayed and the Codex entry was removed. `--unregister-claude-links` then removed the Claude entry |
+| Default apps page of **AI Profile Hub Codex Links** | CODEX could be assigned to Hub, confirmed in the registry. Whether CHATGPT is listed is unclear, because the original Codex app is also named ChatGPT there. Searching for the name in Default apps had not found the page |
+
+- Hub was elevated when it was opened from the last page of the setup, which had been started from a link in Claude Desktop. The setup does not ask for administrator rights, and on this machine UAC never notifies. What elevated the setup was not determined.
+- CHATGPT still has no default app. The installed Codex package (26.1215.9514.0) declares only the `codex` link type, and the registry entry of Hub declares both `codex` and `chatgpt`.
+- After a restore Windows still names Hub as its saved choice for CLAUDE and CODEX, although the entries are gone.
+
+Not tested: whether CHATGPT can be assigned to Hub, a Google or Codex sign-in return, a connector that returns through a `claude://` link, and the Antigravity sign-in success page.
