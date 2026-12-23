@@ -13,6 +13,7 @@
 - REFERENCE.md explains how Windows keeps the default-app choice for browser links, why Hub should not run as administrator, where the Codex CLI is looked up and that the Codex desktop logs are shared by all profiles.
 - REFERENCE.md says that distributed packages come from the release-candidate workflow, and how to open the Default apps page of the Hub link entries when the Windows search does not find it.
 - REFERENCE.md explains that since Claude Code 2.1.347 a Hub Claude profile no longer reads the global `~/.claude/CLAUDE.md`, and how to copy or import it.
+- REFERENCE.md explains that the ChatGPT browser extension is shared by all Codex profiles of a Windows user, and what to do if it stops connecting after a profile is removed.
 
 ### Added
 - Windows: when Hub runs as administrator, for example after its installer was started from an administrator window, the window now shows a warning that stays visible: the clients it opens also run as administrator and browser links may not reach it. Close Hub and open it again from the Start menu.

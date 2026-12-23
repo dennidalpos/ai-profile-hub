@@ -23,6 +23,11 @@ These checks need a real machine or account and cannot be automated. Record the 
 - [ ] With a Hub entry still registered, click **Restore original link handlers** in Settings and confirm the Hub entries are gone and Windows Default apps opens with CLAUDE, CODEX and CHATGPT on the original apps.
 - [ ] Confirm the Claude and Codex relay log events can be told apart.
 
+## Codex browser extension (Windows, test accounts)
+- [ ] With the Chrome plugin installed in two Codex profiles, open both and use the extension from each: record which profile reaches the browser.
+- [ ] While the browser runs `extension-host.exe` from a profile, remove that profile in Hub: the removal succeeds, and the `.deleting` folder is gone once the browser is closed and Hub is started again.
+- [ ] After that removal, open another Codex profile that has the plugin, restart the browser and confirm the extension connects again.
+
 ## Link handlers with several Hub windows (Windows)
 Start Hub from the Start menu, not as administrator and not from the last page of the setup. The harmless probe is `Start-Process 'claude://claude.ai/new'`. Read the registry from a normal terminal: a shell inside the packaged Claude Desktop can show an older private copy.
 - [ ] Open two Hub windows, close the first, wait five seconds and open the probe: the second window delivers it.
