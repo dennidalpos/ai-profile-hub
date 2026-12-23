@@ -464,3 +464,20 @@ With the owner's consent the two updated desktop clients were started once from 
 - No `CODEX_*` value was left in `HKCU\Environment`. After the launches the `claude` and `codex` links still belonged to the installed Hub, `chatgpt` had no default app, and the registered commands of the `antigravity` and `antigravity-ide` links pointed to the installed Antigravity App and IDE.
 
 Not tested: signing in to Antigravity, sessions of the three updated CLIs beyond `--version`, and the launches from the packaged EXE.
+
+## Open profile from Details on a closed profile on 2026-12-23
+
+Same installed Hub and Codex Store versions as in the sign-in test above. With the owner's consent the installed Hub was operated on screen: the window was narrowed until **Details** appeared, a ChatGPT desktop profile that was not running was selected, and **Open profile** was pressed on its Details page. Screenshots, the process list and the foreground process were recorded.
+
+| Check | Result |
+|---|---|
+| During the launch | The status bar showed **Opening profiles…** and **Open profile** was disabled |
+| Client | `ChatGPT.exe` started as a child of Hub and its window came to the foreground about 2 s later |
+| Data folder | All 11 processes with `--user-data-dir` used the folder of that profile, and no `CODEX_*` value was left in `HKCU\Environment` |
+| Details page after the launch | **Running** appeared next to **Available**, the message was **Launch requested. Verify the account in the client.** and the status bar showed **Launch requested for 1 profile.** |
+| **More**, then **Quit this profile's client** | The client ended after about 11 s, **Running** disappeared and the status bar showed **Client quit.** The two running Claude Desktop profiles stayed open |
+
+- The launch message stayed on the page after the client had quit.
+- Codex keeps one file per Windows user for its Chrome extension, `%LOCALAPPDATA%\OpenAI\extension\com.openai.codexextension.json`. It was written 10 s after this launch and names the extension host inside the folder of the profile that was opened. The extension therefore appears to follow the Codex profile opened last. Hub does not manage this file. What happens with several profiles, or after a profile is removed, was not tested.
+
+Not tested: a screen reader, **More** on web and terminal profiles in the installed Hub, and macOS and Linux.
