@@ -567,6 +567,23 @@ def test_editor_draft_is_kept_until_discard_is_confirmed(window, qtbot, monkeypa
     assert window.pages.currentWidget() == window.profiles_page
 
 
+@pytest.mark.parametrize("size", [(760, 560), (1220, 790), (1700, 1000)])
+def test_the_client_note_is_never_cut_off(window, qtbot, size):
+    window.resize(*size)
+    window.new_profile()
+    editor = window.editor
+    for product in range(editor.product.count()):
+        editor.product.setCurrentIndex(product)
+        for client in [*range(editor.target.count()), 0]:
+            editor.target.setCurrentIndex(client)
+            qtbot.wait(10)
+            needed = editor.hint.fontMetrics().boundingRect(
+                0, 0, editor.hint.width(), 1000, Qt.TextFlag.TextWordWrap, editor.hint.text()).height()
+            assert needed <= editor.hint.height() < needed + editor.hint.fontMetrics().height()
+            note = editor.hint.geometry().translated(editor.hint.parentWidget().pos())
+            assert note.bottom() < editor.name.geometry().top()
+
+
 def test_saved_profile_is_selected_after_find_and_new(window, qtbot):
     window.focus_search()
     window.new_profile()

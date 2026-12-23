@@ -2,7 +2,7 @@
 
 
 
-from PySide6.QtCore import QSortFilterProxyModel, QTimer, Qt
+from PySide6.QtCore import QEvent, QSortFilterProxyModel, QTimer, Qt
 from PySide6.QtGui import QAccessible, QAccessibleAnnouncementEvent
 from PySide6.QtWidgets import (QApplication, QHBoxLayout, QLabel, QPushButton, QVBoxLayout, QWidget)
 
@@ -21,6 +21,37 @@ def label(text, heading=False, muted=False):
     if muted:
         widget.setProperty("muted", True)
     return widget
+
+
+class NoteLabel(QLabel):
+    """Wrapped note below a field of limited width.
+
+    A form layout asks for the height at the width of its whole column, too little for a narrower field,
+    so the note claims the height of its real width itself.
+    """
+
+    def __init__(self):
+        super().__init__()
+        self.setWordWrap(True)
+        self.setTextFormat(Qt.TextFormat.PlainText)
+        self.setProperty("muted", True)
+
+    def setText(self, text):
+        super().setText(text)
+        self.fit()
+
+    def resizeEvent(self, event):
+        super().resizeEvent(event)
+        self.fit()
+
+    def changeEvent(self, event):
+        super().changeEvent(event)
+        if event.type() in (QEvent.Type.FontChange, QEvent.Type.StyleChange):
+            self.fit()
+
+    def fit(self):
+        self.setMinimumHeight(0)  # The height for a width never goes below the current minimum.
+        self.setMinimumHeight(self.heightForWidth(self.width()))
 
 
 def section(text):

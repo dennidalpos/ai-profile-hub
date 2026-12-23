@@ -13,7 +13,7 @@ from .launch import resolve_executable, resolve_workdir
 from .qt_support import (scaled)
 
 
-from .ui_widgets import announce, button, label
+from .ui_widgets import NoteLabel, announce, button, label
 
 
 class ProfileEditor(QWidget):
@@ -47,7 +47,7 @@ class ProfileEditor(QWidget):
         client_layout.setContentsMargins(0, 0, 0, 0)
         client_layout.setSpacing(6)
         client_layout.addWidget(self.target)
-        self.hint = label("", muted=True)
+        self.hint = NoteLabel()
         client_layout.addWidget(self.hint)
         client.setMaximumWidth(scaled(480))
         form.addRow("Client", client)
