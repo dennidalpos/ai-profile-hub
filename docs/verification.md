@@ -477,7 +477,7 @@ Same installed Hub and Codex Store versions as in the sign-in test above. With t
 | Details page after the launch | **Running** appeared next to **Available**, the message was **Launch requested. Verify the account in the client.** and the status bar showed **Launch requested for 1 profile.** |
 | **More**, then **Quit this profile's client** | The client ended after about 11 s, **Running** disappeared and the status bar showed **Client quit.** The two running Claude Desktop profiles stayed open |
 
-- The launch message stayed on the page after the client had quit.
+- The launch message stayed on the page after the client had quit. Fixed afterwards, see "Fixes after the live tests" below.
 - Codex keeps one file per Windows user for its Chrome extension, `%LOCALAPPDATA%\OpenAI\extension\com.openai.codexextension.json`. It was written 10 s after this launch and names the extension host inside the folder of the profile that was opened. The extension therefore appears to follow the Codex profile opened last. Hub does not manage this file. See the section below.
 
 Not tested: a screen reader, **More** on web and terminal profiles in the installed Hub, and macOS and Linux.
@@ -509,10 +509,22 @@ Installed Hub build of `8b1844b`, Codex Store 26.1218.5643.0 and Google Chrome o
 | Page request while Chrome was closed | Codex completed it without Chrome, so its answer alone does not prove that the extension was used |
 | Chrome started again | Chrome ran the host of the temporary profile |
 | **Quit this profile's client** for the temporary profile | Its client ended. Chrome and the host kept running |
-| **Remove profile...** while Chrome ran the host | Refused with "Could not delete the local data. Close the client and try again." Nothing was deleted |
+| **Remove profile…** while Chrome ran the host | Refused with "Could not delete the local data. Close the client and try again." Nothing was deleted |
 | The same after Chrome was closed | Removed, sign-in file included. Three read-only Git files (28.9 MB) stayed in the `.deleting` folder, and the error of the first attempt stayed on screen |
 
 - **Cause of the refusal.** Chrome starts `cmd.exe` and `extension-host.exe` with their working directory in the plugin folder of the profile, and Windows does not rename a folder that contains the working directory of a process. In a synthetic folder, a running EXE with another working directory did not block the rename; one with its working directory inside did (error 5).
 - **Changed in Hub afterwards.** The message now asks to close all browser windows when the browser runs the profile's host. Read-only files are deleted with the profile, and leftovers at the next start. A successful removal hides the earlier error. Hub does not stop the browser or the host. Covered by automated tests, one of them with a real process in a synthetic profile; not repeated with Chrome.
 
 Not tested: recovery of the extension with another profile after the removal, a second request from the first profile with both open, Microsoft Edge, and macOS and Linux.
+
+## Fixes after the live tests on 2026-12-23
+
+| Fix | Checked with |
+|---|---|
+| **Launch requested** disappears for a profile after **Quit this profile's client** or **Remove profile…** | Automated tests |
+| Removal blocked by the browser, read-only files and the earlier error | Automated tests, see the section above |
+| The note under **Client** in the profile form is shown in full | Automated test for every client at three window sizes, measurements with the Windows platform plugin and a rendered image of the form with **ChatGPT desktop app** |
+
+Each fix has at least one new test that fails on the code before it. The local build of `9b3c96e` passed the package smoke test and was installed: the installed EXE is identical to the built one (SHA-256 `65df62b1...`).
+
+Not tested: these fixes on screen in the installed Hub, and the removal with a real browser.

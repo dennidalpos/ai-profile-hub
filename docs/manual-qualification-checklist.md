@@ -40,6 +40,8 @@ Start Hub from the Start menu, not as administrator and not from the last page o
 - [ ] Run the setup with a double-click in Explorer and open Hub from its last page: record whether the warning appears.
 
 ## Interface
+- [ ] In **New profile**, choose **Codex** and **ChatGPT desktop app**: the note under **Client** is shown in full. Choose **Codex CLI**: the space shrinks to one line.
+- [ ] Open a desktop profile, then choose **More**, **Quit this profile's client**: **Launch requested** disappears from the window.
 - [ ] In light and dark appearance, move through the list with the arrow keys and with Ctrl and the arrow keys: the accent bar marks the current row.
 - [ ] Open **More** on a web, a terminal and a desktop profile: only the actions that apply are listed, and **Remove profile…** is last.
 - [ ] Reduce the window until **Details** appears, open it and choose **Open profile** there.
