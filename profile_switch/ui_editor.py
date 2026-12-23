@@ -3,6 +3,7 @@
 from pathlib import Path
 
 
+from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (QCheckBox, QComboBox, QFileDialog, QFormLayout,
     QHBoxLayout, QLineEdit, QVBoxLayout, QWidget)
 
@@ -23,9 +24,10 @@ class ProfileEditor(QWidget):
         layout.setContentsMargins(32, 28, 32, 24)
         layout.setSpacing(16)
         layout.addWidget(label("Edit profile" if profile else "New profile", heading=True))
-        if not profile:
-            layout.addWidget(label("Create one profile for each account you want to use.", muted=True))
+        layout.addWidget(label("Create a new profile to use a different product or client." if profile else
+                               "Create one profile for each account you want to use.", muted=True))
         form = QFormLayout()
+        form.setHorizontalSpacing(16)
         form.setVerticalSpacing(16)
         self.product = QComboBox()
         self.product.setAccessibleName("Product")
@@ -40,16 +42,24 @@ class ProfileEditor(QWidget):
         for field in (self.product, self.target, self.name):
             field.setMaximumWidth(scaled(480))
         form.addRow("Product", self.product)
-        form.addRow("Client", self.target)
+        client = QWidget()
+        client_layout = QVBoxLayout(client)
+        client_layout.setContentsMargins(0, 0, 0, 0)
+        client_layout.setSpacing(6)
+        client_layout.addWidget(self.target)
+        self.hint = label("", muted=True)
+        client_layout.addWidget(self.hint)
+        client.setMaximumWidth(scaled(480))
+        form.addRow("Client", client)
         form.addRow("Name", self.name)
         layout.addLayout(form)
-        self.hint = label("", muted=True)
-        layout.addWidget(self.hint)
         self.advanced = QCheckBox("Advanced settings")
         layout.addWidget(self.advanced)
         self.local = QWidget()
         local_form = QFormLayout(self.local)
         local_form.setContentsMargins(0, 0, 0, 0)
+        local_form.setHorizontalSpacing(16)
+        local_form.setVerticalSpacing(16)
         self.binary = QLineEdit(profile.executable if profile else "")
         self.binary.setAccessibleName("Local executable")
         self.binary.setPlaceholderText("Auto-detect installed client")
@@ -59,18 +69,30 @@ class ProfileEditor(QWidget):
         local_form.addRow("Executable", self.path_control(self.binary, False))
         local_form.addRow("Working directory", self.path_control(self.workdir, True))
         layout.addWidget(self.local)
-        if profile:
-            layout.addWidget(label("Create a new profile to use a different product or client.", muted=True))
+        labels = [group.labelForField(group.itemAt(row, QFormLayout.ItemRole.FieldRole).widget())
+                  for group in (form, local_form) for row in range(group.rowCount())]
+        for text in labels:
+            text.ensurePolished()
+        width = max(text.sizeHint().width() for text in labels)
+        self.target.ensurePolished()
+        caption = form.labelForField(client)
+        caption.setAlignment(Qt.AlignmentFlag.AlignTop | Qt.AlignmentFlag.AlignLeft)
+        # Level with the box, not with the middle of the box and its hint.
+        caption.setContentsMargins(0, (self.target.sizeHint().height() - caption.sizeHint().height()) // 2, 0, 0)
+        for text in labels:
+            text.setMinimumWidth(width)  # The fields of both groups share one left edge.
         self.error = label("")
+        self.error.setProperty("error", True)
+        self.error.hide()
         self.invalid_field = None
         layout.addWidget(self.error)
-        layout.addStretch()
         actions = QHBoxLayout()
-        actions.addStretch()
-        actions.addWidget(button("Cancel", launcher.show_profiles))
         self.save_button = button("Save profile", self.save, True)
         actions.addWidget(self.save_button)
+        actions.addWidget(button("Cancel", launcher.show_profiles))
+        actions.addStretch()
         layout.addLayout(actions)
+        layout.addStretch()
         self.product.currentIndexChanged.connect(self.update_products)
         self.target.currentIndexChanged.connect(self.update_target)
         self.advanced.toggled.connect(self.update_target)
@@ -126,9 +148,9 @@ class ProfileEditor(QWidget):
         target = TARGETS[self.product.currentData()][mode]
         self.advanced.setVisible(target.kind != "web")
         self.local.setVisible(target.kind != "web" and self.advanced.isChecked())
-        self.hint.setText("Opens in a dedicated Chrome or Chromium session. Sign in on the website." if target.kind == "web" else
-                          "Opens the installed client in a terminal with its own profile settings." if target.kind == "cli" else
-                          "Opens the installed desktop client with its own data folder. For sign-in, quit other instances first and verify the account in the client.")
+        self.hint.setText("Opens in its own Chrome or Chromium session. Sign in on the website." if target.kind == "web" else
+                          "Opens in a terminal with its own settings." if target.kind == "cli" else
+                          "Opens the desktop app with its own data folder. Quit other instances before you sign in, then check the account in the app.")
 
     def save(self):
         if self.launcher.busy:
@@ -137,6 +159,7 @@ class ProfileEditor(QWidget):
             self.invalid_field.setAccessibleDescription("")
             self.invalid_field = None
         self.error.clear()
+        self.error.hide()
         name = self.name.text().strip()
         if not name or not name.isprintable():
             self.show_error("Enter a name between 1 and 48 characters.", self.name)
@@ -172,13 +195,14 @@ class ProfileEditor(QWidget):
 
     def show_error(self, message, field=None):
         self.error.setText(message)
+        self.error.show()
         self.invalid_field = field
         if field is not None:
             field.setAccessibleDescription(message)
         if self.launcher.pages.currentWidget() != self:
             self.launcher.report_error(message)
             return
-        self.launcher.statusBar().showMessage("Profile not saved. Correct the form details and retry.")
+        self.launcher.statusBar().showMessage("Profile not saved.")
         if field is not None:
             field.setFocus()
         announce(self.error, message)

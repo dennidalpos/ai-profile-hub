@@ -31,7 +31,7 @@ def section(text):
 
 
 def button(text, callback, primary=False, role=None):
-    """role: None (outlined), "flat" (no frame), "small" (link-like) or "danger" (destructive)."""
+    """role: None (outlined), "flat" (no frame), "small" (link-like) or "nav" (rail destination)."""
     widget = QPushButton(text)
     widget.setProperty("primary", primary)
     if role:
@@ -45,7 +45,7 @@ def announce(widget, message):
 
 
 def status_badge(text="", tone="neutral"):
-    """tone: neutral, success, warning, danger or info; the style sheet gives each its own colours."""
+    """tone: neutral, success, warning or danger; the style sheet gives each its own colours."""
     widget = label(text)
     widget.setWordWrap(False)
     widget.setObjectName("statusBadge")

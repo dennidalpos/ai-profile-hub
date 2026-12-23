@@ -81,6 +81,8 @@ def capture_variant(name, output, theme, suffix, font_points, overview, details,
           patch.object(service, 'running_profiles', side_effect=demo_running)):
         window = Launcher(store, service=service)
         window.resize(1100, 600)
+        # Every variant on the same screen, whose pixel ratio the captures share.
+        window.move(QApplication.primaryScreen().availableGeometry().topLeft())
         window.show()
         for product, client, prefix, filename in EXAMPLES:
             for who in ('Work', 'Personal'):
@@ -95,7 +97,7 @@ def capture_variant(name, output, theme, suffix, font_points, overview, details,
         if len(store.profiles()) != 6:
             raise RuntimeError('Expected six saved demo profiles.')
         window.resize(*overview)
-        if overview[0] >= 1360:
+        if overview[0] >= 1360 and not font_points:  # Large text keeps the scaled default widths.
             window.table.setColumnWidth(0, 176)
             window.table.setColumnWidth(1, 160)
             window.table.setColumnWidth(2, 266)

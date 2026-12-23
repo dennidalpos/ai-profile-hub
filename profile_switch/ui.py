@@ -19,14 +19,15 @@ from .claude_links import (LINK_HANDLERS_SETTING, ClaudeSignInRelay, created_key
                            handler_selected, log_event, server_name)
 from .launch import ClientRunningError, browser_path, executable
 from .platform_tools import is_elevated
-from .qt_support import (scaled, FlowLayout, NavigationButton, ProfileModel, ProgressRelay, RowDelegate, StatusPillDelegate, Worker, apply_theme, fit_combo)
+from .qt_support import (scaled, FlowLayout, NavigationButton, ProfileModel, ProgressRelay, RowDelegate, StatusPillDelegate, Worker, apply_theme, fit_combo,
+    set_property)
 from .services import Availability, ProfileService
 from .store import Store, data_root
 from .transfer import EXPORT, IMPORT, TransferCancelled, format_size
 
 
 STARTUP_DELAY_MS = 2500
-READY_MESSAGE = "Select a profile to open it. Account identity is verified in the client."
+READY_MESSAGE = "Hub cannot see which account is signed in. Check it in the client."
 APP_ICON = Path(__file__).with_name("assets") / "app-icon.svg"
 # Set while the user wants the original link handlers back, until the next Hub start; shared by all Hub windows.
 LINKS_RESTORED_SETTING = "link-handlers-restored"
@@ -120,10 +121,10 @@ class Launcher(QMainWindow):
         destinations = QButtonGroup(self)
         for nav in (self.profiles_nav, self.settings_nav):
             nav.setCheckable(True)
+            nav.setProperty("role", "nav")
             destinations.addButton(nav)
             navigation.addWidget(nav)
         navigation.addStretch()
-        navigation.addWidget(label("Web, terminal\nand desktop", muted=True))
         shell_layout.addWidget(rail)
         self.pages = QStackedWidget()
         self.pages.setObjectName("workspace")
@@ -139,7 +140,9 @@ class Launcher(QMainWindow):
         self.admin_banner.hide()
         workspace_layout.addWidget(self.admin_banner)
         self.error_banner = QFrame()
+        self.error_banner.setObjectName("errorBanner")
         error_layout = QHBoxLayout(self.error_banner)
+        error_layout.setContentsMargins(16, 8, 16, 8)
         self.error_message = label("")
         error_layout.addWidget(self.error_message, 1)
         error_layout.addWidget(button("Dismiss", self.error_banner.hide))
@@ -152,7 +155,14 @@ class Launcher(QMainWindow):
         self.build_settings()
         self.details_page = QWidget()
         details_layout = QVBoxLayout(self.details_page)
-        details_layout.addWidget(button("Back to profiles", self.show_profiles), alignment=Qt.AlignmentFlag.AlignLeft)
+        details_layout.setContentsMargins(16, 16, 16, 12)
+        details_layout.setSpacing(10)
+        details_actions = QHBoxLayout()
+        details_actions.addWidget(button("Back to profiles", self.show_profiles))
+        details_actions.addStretch()
+        self.details_open = button("Open profile", self.launch, True)
+        details_actions.addWidget(self.details_open)
+        details_layout.addLayout(details_actions)
         self.details_result = label("", muted=True)
         self.details_result.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
         self.details_result_scroll = QScrollArea()
@@ -211,11 +221,8 @@ class Launcher(QMainWindow):
         layout.setContentsMargins(16, 16, 16, 12)
         layout.setSpacing(10)
         heading = QHBoxLayout()
-        heading.setSpacing(12)
-        heading.addWidget(label("Profiles", heading=True))
-        heading.addWidget(label("Your accounts, ready in the client you choose.", muted=True), 1,
-                          Qt.AlignmentFlag.AlignBottom)
-        self.new_button = button("New profile", self.new_profile, True)
+        heading.addWidget(label("Profiles", heading=True), 1)
+        self.new_button = button("New profile", self.new_profile)
         heading.addWidget(self.new_button)
         layout.addLayout(heading)
         filters = QHBoxLayout()
@@ -259,7 +266,7 @@ class Launcher(QMainWindow):
         self.table.horizontalHeader().setStretchLastSection(True)
         self.table.setItemDelegate(RowDelegate(self.table))
         self.table.setItemDelegateForColumn(ProfileModel.STATUS, StatusPillDelegate(self.table))
-        for column, width in enumerate((180, 120, 170, 90)):
+        for column, width in enumerate((170, 146, 164, 90)):
             self.table.setColumnWidth(column, scaled(width))
         self.table.doubleClicked.connect(lambda _index: self.launch())
         self.table.selectionModel().selectionChanged.connect(self.selection_changed)
@@ -277,6 +284,7 @@ class Launcher(QMainWindow):
         layout.addWidget(self.splitter, 1)
         self.empty_page = QWidget()
         empty_layout = QVBoxLayout(self.empty_page)
+        empty_layout.setContentsMargins(0, 0, 0, 0)
         empty_layout.addStretch()
         self.empty_title = label("No matching profiles")
         self.empty_title.setObjectName("section")
@@ -327,21 +335,17 @@ class Launcher(QMainWindow):
         badges = FlowLayout(spacing=6)
         self.detail_badge = status_badge()
         self.detail_experimental = status_badge("Experimental", "warning")
-        self.detail_managed = status_badge("Managed", "info")
         self.detail_running = status_badge("Running", "success")
         self.detail_running.hide()
-        for badge in (self.detail_badge, self.detail_running, self.detail_experimental, self.detail_managed):
+        for badge in (self.detail_badge, self.detail_running, self.detail_experimental):
             badges.addWidget(badge)
         layout.addLayout(badges)
         self.detail_state = label("", muted=True)
         layout.addWidget(self.detail_state)
-        self.detail_product = DetailRow("Product")
-        self.detail_client = DetailRow("Client")
         self.detail_folder = DetailRow("Session folder", copy=True)
         self.detail_workdir = DetailRow("Working directory", copy=True)
         self.detail_executable = DetailRow("Executable", copy=True)
-        self.detail_rows = (self.detail_product, self.detail_client, self.detail_folder, self.detail_workdir,
-                            self.detail_executable)
+        self.detail_rows = (self.detail_folder, self.detail_workdir, self.detail_executable)
         for row in self.detail_rows:
             layout.addWidget(row)
         layout.addStretch()
@@ -352,6 +356,7 @@ class Launcher(QMainWindow):
             text.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
             text.setMinimumWidth(0)
         scroll.setWidget(content)
+        content.setAutoFillBackground(False)  # setWidget turns it on, which hides the inspector surface.
         outer.addWidget(scroll, 1)
         footer = QHBoxLayout()
         footer.setContentsMargins(16, 6, 16, 14)
@@ -361,19 +366,20 @@ class Launcher(QMainWindow):
         self.login_button.setAccessibleName("Open client to sign in")
         self.edit_button = button("Edit", self.edit_profile)
         self.edit_button.setAccessibleName("Edit profile")
-        self.delete_button = button("Remove", self.remove_profile, role="danger")
-        self.delete_button.setAccessibleName("Remove profile")
         self.more_button = QPushButton("More")
         self.more_button.setProperty("menu", True)
         menu = QMenu(self.more_button)
-        self.refresh_action = menu.addAction("Refresh detection", self.refresh_detection)
-        self.import_action = menu.addAction("Import settings from original…", lambda: self.transfer_settings(IMPORT))
-        self.export_action = menu.addAction("Transfer settings to original…", lambda: self.transfer_settings(EXPORT))
         self.quit_action = menu.addAction("Quit this profile's client", self.quit_client)
         self.shortcut_action = menu.addAction("Create desktop shortcut", self.create_profile_shortcut)
+        self.refresh_action = menu.addAction("Refresh detection", self.refresh_detection)
+        menu.addSeparator()
+        self.import_action = menu.addAction("Import settings from original…", lambda: self.transfer_settings(IMPORT))
+        self.export_action = menu.addAction("Transfer settings to original…", lambda: self.transfer_settings(EXPORT))
         self.repair_action = menu.addAction("Repair imported sessions…", self.repair_sessions)
+        menu.addSeparator()
+        self.delete_action = menu.addAction("Remove profile…", self.remove_profile)
         self.more_button.setMenu(menu)
-        for control in (self.login_button, self.edit_button, self.delete_button):
+        for control in (self.login_button, self.edit_button):
             footer.addWidget(control)
         footer.addStretch()
         footer.addWidget(self.more_button)
@@ -388,8 +394,9 @@ class Launcher(QMainWindow):
         self.settings_page.setWidget(content)
         layout = QVBoxLayout(content)
         layout.setContentsMargins(32, 28, 32, 24)
-        layout.setSpacing(20)
+        layout.setSpacing(8)  # Within a group; each group starts after a larger gap.
         layout.addWidget(label("Settings", heading=True))
+        layout.addSpacing(12)
         layout.addWidget(section("Appearance"))
         self.theme_combo = QComboBox()
         self.theme_combo.setAccessibleName("Appearance")
@@ -399,7 +406,9 @@ class Launcher(QMainWindow):
         self.theme_combo.setCurrentText(self.theme)
         self.theme_combo.currentTextChanged.connect(self.change_theme)
         layout.addWidget(self.theme_combo, alignment=Qt.AlignmentFlag.AlignLeft)
+        layout.addSpacing(20)
         browser_heading = QHBoxLayout()
+        browser_heading.setSpacing(10)
         browser_heading.addWidget(section("Browser"))
         self.browser_status = status_badge("Not checked")
         browser_heading.addWidget(self.browser_status)
@@ -414,14 +423,17 @@ class Launcher(QMainWindow):
         browser_actions.addWidget(self.browser_choose)
         browser_actions.addWidget(self.browser_reset)
         layout.addLayout(browser_actions)
+        layout.addSpacing(20)
         layout.addWidget(section("Desktop shortcut"))
-        layout.addWidget(label("Add a shortcut to the desktop that opens AI Profile Hub.", muted=True))
         self.hub_shortcut_button = button("Create desktop shortcut", self.create_hub_shortcut)
         layout.addWidget(self.hub_shortcut_button, alignment=Qt.AlignmentFlag.AlignLeft)
         links_heading = section("Link handlers")
-        links_note = label("Remove the AI Profile Hub entries for claude, codex and chatgpt links so Windows returns them to the original apps, then open Default apps to confirm.", muted=True)
+        links_note = label("While Hub is open, claude, codex and chatgpt links go to your running profile. Restoring removes the Hub entries "
+                           "and opens Default apps, where you confirm the original apps.", muted=True)
+        links_note.setMaximumWidth(scaled(640))
         self.restore_links_button = button("Restore original link handlers", self.restore_links)
         self.restore_links_button.setEnabled(sys.platform == "win32")
+        layout.addSpacing(20)
         layout.addWidget(links_heading)
         layout.addWidget(links_note)
         layout.addWidget(self.restore_links_button, alignment=Qt.AlignmentFlag.AlignLeft)
@@ -429,7 +441,6 @@ class Launcher(QMainWindow):
         for widget in (links_heading, links_note, self.restore_links_button):
             widget.setVisible(sys.platform == "win32")
         layout.addStretch()
-        layout.addWidget(label("Profiles store settings for one client each. Desktop clients run on their own data folder; verify the account in each client.", muted=True))
         self.pages.addWidget(self.settings_page)
         saved = self.store.browser()
         self.set_browser_details(f"Manual selection · {saved.name}" if saved else
@@ -595,8 +606,12 @@ class Launcher(QMainWindow):
 
     def update_counts(self):
         total, visible = self.model.rowCount(), self.proxy.rowCount()
-        self.count_label.setText(f"{visible} of {total} profiles")
         filtered = bool(self.search.text() or self.product_filter.currentIndex() or self.kind_filter.currentIndex())
+        noun = "profile" if total == 1 else "profiles"
+        self.count_label.setText(f"{visible} of {total} {noun}" if filtered else f"{total} {noun}")
+        self.count_label.setVisible(bool(total))
+        # One primary action at a time: creating the first profile, then opening one.
+        set_property(self.new_button, "primary", not total)
         self.reset_filters_button.setVisible(filtered)
         self.open_button.setVisible(bool(visible))
         self.splitter.setVisible(bool(visible))
@@ -606,7 +621,7 @@ class Launcher(QMainWindow):
         if total:
             self.empty_notice.setText("Try a different search or clear the filters.")
         else:
-            self.empty_notice.setText("Choose a product and client to create a separate session.")
+            self.empty_notice.setText("Each profile keeps its own sign-in, settings and history for one client.")
         self.move_inspector()
 
     def selection_changed(self, *_args):
@@ -620,16 +635,14 @@ class Launcher(QMainWindow):
         if profile:
             target = TARGETS[profile.service][profile.mode]
             self.detail_title.setText(profile.name)
-            self.detail_meta.hide()
-            self.detail_product.set_value(SERVICES[profile.service])
-            self.detail_client.set_value(target.label)
+            product = SERVICES[profile.service]
+            self.detail_meta.setText(target.label if target.label.startswith(product) else f"{product} · {target.label}")
             self.detail_folder.set_value(str(self.store.directory(profile)))
             self.detail_workdir.set_value(profile.workdir)
             self.detail_executable.set_value("")
             set_badge(self.detail_badge, "Checking…", "warning")
             self.detail_badge.show()
             self.detail_experimental.setVisible(target.experimental)
-            self.detail_managed.show()
             self.update_running_badge()
             self.detail_state.hide()
             self.pending_inspection = generation, profile
@@ -638,8 +651,7 @@ class Launcher(QMainWindow):
             self.discovery_timer.stop()
             self.detail_title.setText(f"{len(profiles)} profiles selected" if profiles else "Select a profile")
             self.detail_meta.setText("Open the selected profiles together." if profiles else "Client and session details appear here.")
-            self.detail_meta.show()
-            for badge in (self.detail_badge, self.detail_running, self.detail_experimental, self.detail_managed):
+            for badge in (self.detail_badge, self.detail_running, self.detail_experimental):
                 badge.hide()
             self.detail_state.hide()
             for row in self.detail_rows:
@@ -680,6 +692,7 @@ class Launcher(QMainWindow):
         idle = not self.busy and not self.starting
         self.open_button.setText("Open selected" if len(profiles) > 1 else "Open profile")
         self.open_button.setEnabled(idle and bool(profiles))
+        self.details_open.setEnabled(idle and bool(profiles))
         self.details_button.setEnabled(profile is not None)
         for control in (self.new_button, self.browser_choose, self.browser_reset):
             control.setEnabled(idle)
@@ -687,12 +700,18 @@ class Launcher(QMainWindow):
         self.import_action.setEnabled(idle and local)
         self.export_action.setEnabled(idle and local)
         self.edit_button.setEnabled(idle and profile is not None)
-        self.delete_button.setEnabled(idle and profile is not None)
+        self.delete_action.setEnabled(idle and profile is not None)
         self.login_button.setEnabled(idle and profile is not None and TARGETS[profile.service][profile.mode].kind != "web")
         self.refresh_action.setEnabled(profile is not None)
         self.shortcut_action.setEnabled(idle and profile is not None)
-        self.quit_action.setEnabled(idle and profile is not None and TARGETS[profile.service][profile.mode].kind == "desktop")
-        self.repair_action.setEnabled(idle and profile is not None and profile.service == "chatgpt" and local)
+        desktop = local and TARGETS[profile.service][profile.mode].kind == "desktop"
+        codex = local and profile.service == "chatgpt"
+        self.quit_action.setEnabled(idle and desktop)
+        self.repair_action.setEnabled(idle and codex)
+        # The menu lists only what this kind of profile can do; a running operation disables entries, it does not hide them.
+        for action, applies in ((self.import_action, local), (self.export_action, local), (self.quit_action, desktop),
+                                (self.repair_action, codex)):
+            action.setVisible(applies)
         self.more_button.setEnabled(profile is not None)
         self.retry_button.setEnabled(idle and bool(self.last_failed))
         self.details_retry.setEnabled(idle and bool(self.last_failed))
@@ -736,7 +755,7 @@ class Launcher(QMainWindow):
         self.submit(function, completed, on_error=on_error)
 
     def report_error(self, error):
-        message = f"Operation failed: {error}"
+        message = str(error)
         self.statusBar().showMessage(message)
         self.error_message.setText(message)
         self.error_banner.show()
@@ -796,7 +815,10 @@ class Launcher(QMainWindow):
             self.details_result.setText(self.result_text.text())
             self.details_result_scroll.show()
             self.details_retry.setVisible(bool(self.last_failed))
-        message = f"Launch requested: {sum(r.succeeded for r in results)}. Failed: {len(self.last_failed)}."
+        requested = len(results) - len(self.last_failed)
+        message = f"Launch requested for {requested} {'profile' if requested == 1 else 'profiles'}."
+        if self.last_failed:
+            message += f" {len(self.last_failed)} failed."
         self.statusBar().showMessage(message)
         announce(self.statusBar(), message)
         self.update_actions()
@@ -1185,8 +1207,8 @@ class Launcher(QMainWindow):
         profile = self.selected()
         if not profile or self.busy:
             return
-        detail = ("The profile and its local settings, sign-in data and session files will be removed. Your online account stays active. Close this profile's client windows or terminal first. "
-                  "Transfer anything you want to keep to the original client first.")
+        detail = ("This deletes its settings, sign-in data and session files from this computer. Your online account stays "
+                  "active.\n\nFirst close this profile's client, and transfer anything you want to keep to the original client.")
         reply = QMessageBox.question(self, "Remove profile",
                                      f'Remove “{profile.name}”?\n\n{detail}',
                                      QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,

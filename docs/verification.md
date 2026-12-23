@@ -336,3 +336,13 @@ The owner installed the build of `5fc8195` recorded above; the installed EXE has
 - After a restore Windows still names Hub as its saved choice for CLAUDE and CODEX, although the entries are gone.
 
 Not tested: whether CHATGPT can be assigned to Hub, a Google or Codex sign-in return, a connector that returns through a `claude://` link, and the Antigravity sign-in success page.
+
+## Interface cleanup on 2026-12-23
+
+Checked from source on Windows 11 26300 with Python 3.12.10, using synthetic profiles.
+
+- The full suite passed: 384 tests passed and 8 skipped, plus `test_thousand_profiles_filter_budget` run alone. Ruff reported no problems.
+- The screenshots in `docs/screenshots` were captured again in dark, light, compact and large-text variants. The empty list, an unavailable client, the error banner, the **More** menu, the form with an error and the import notice were reviewed in both appearances or in one of them, also at 760x560.
+- Installed provider versions match the ones recorded above for Claude Desktop, Codex Store, Claude Code, `agy` and Node. Codex CLI, Antigravity App and Antigravity IDE were not checked again.
+
+Not tested: macOS and Linux appearance, a screen reader, and a packaged build with these changes.

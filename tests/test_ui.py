@@ -816,19 +816,19 @@ def test_inspector_badges_wrap_and_nothing_is_clipped(window, qtbot):
     window.select_id(window.model.profiles[0].id)
     qtbot.waitUntil(lambda: window.inspector.isVisible() and window.selected() is not None)
     window.inspection_finished(window.inspect_generation, Availability(True, "ok", "/synthetic/client"))
-    for badge in (window.detail_badge, window.detail_running, window.detail_experimental, window.detail_managed):
+    for badge in (window.detail_badge, window.detail_running, window.detail_experimental):
         badge.show()
     window.detail_folder.set_value("D:/synthetic/AppData/Local/AIProfileHub/sessions/" + "a" * 32)
     window.inspector.setFixedWidth(260)
     qtbot.wait(50)
     width = window.inspector.width()
-    for widget in (window.detail_badge, window.detail_running, window.detail_experimental, window.detail_managed,
+    for widget in (window.detail_badge, window.detail_running, window.detail_experimental,
                    window.detail_folder.copy_button):
         right = widget.mapTo(window.inspector, QPoint(widget.width(), 0)).x()
         assert right <= width, f"{widget.text()} is clipped at {right} of {width}"
     rows = {widget.mapTo(window.inspector, QPoint(0, 0)).y() for widget in
-            (window.detail_badge, window.detail_running, window.detail_experimental, window.detail_managed)}
-    assert len(rows) > 1  # four badges cannot share one 260 px row
+            (window.detail_badge, window.detail_running, window.detail_experimental)}
+    assert len(rows) > 1  # three badges cannot share one 260 px row
 
 
 def test_actions_stay_disabled_until_startup_checks_finish(qtbot, tmp_path, monkeypatch):
@@ -1677,3 +1677,40 @@ def test_a_link_that_arrives_while_hub_closes_gets_an_end(hubs, qtbot, monkeypat
     client = hubs.clients[0]
     qtbot.waitUntil(lambda: client.state() == QLocalSocket.LocalSocketState.UnconnectedState, timeout=2000)
     assert not client.bytesAvailable()
+
+
+def test_one_primary_action_and_count_text(window):
+    assert window.model.rowCount() > 1
+    assert not window.new_button.property("primary") and window.open_button.property("primary")
+    assert window.count_label.text() == f"{window.model.rowCount()} profiles"
+    window.search.setText("No matching profile")
+    assert window.count_label.text() == f"0 of {window.model.rowCount()} profiles"
+    for profile in list(window.model.profiles):
+        window.store.delete(profile)
+    window.clear_filters()
+    window.refresh()
+    assert window.new_button.property("primary") and window.count_label.isHidden()
+
+
+def test_more_menu_lists_only_what_the_profile_can_do(window):
+    expected = {"web": set(), "cli": {window.import_action, window.export_action},
+                "desktop": {window.import_action, window.export_action, window.quit_action}}
+    optional = {window.import_action, window.export_action, window.quit_action, window.repair_action}
+    for service, mode in (("claude", "web"), ("claude", "cli"), ("claude", "desktop"), ("chatgpt", "cli")):
+        identifier = window.store.save(service, f"Menu {service} {mode}", mode)
+        window.refresh(identifier)
+        wanted = expected[ui.TARGETS[service][mode].kind] | ({window.repair_action} if service == "chatgpt" else set())
+        assert {action for action in optional if action.isVisible()} == wanted, (service, mode)
+        assert window.delete_action.isVisible() and window.delete_action.isEnabled()
+    assert window.more_button.menu().actions()[-1] is window.delete_action
+
+
+def test_details_page_can_open_the_profile(window, qtbot, monkeypatch):
+    window.resize(800, 600)
+    window.select_id(window.model.profiles[0].id)
+    window.show_details()
+    opened = []
+    monkeypatch.setattr(window.service, "launch", lambda profiles, login: opened.extend(profiles) or [])
+    window.details_open.click()
+    qtbot.waitUntil(lambda: not window.busy)
+    assert [profile.id for profile in opened] == [window.model.profiles[0].id]

@@ -88,12 +88,12 @@ To open several profiles, hold Ctrl (Command on macOS) while selecting rows and 
 
 ## Manage profiles and browser settings
 
-![The profile details with status badges, shortened paths with Copy buttons and the Sign in, Edit, Remove and More actions. Claude Work is selected.](docs/screenshots/profile-details-dark.png)
+![The profile details with status badges, shortened paths with Copy buttons and the Sign in, Edit and More actions. Claude Work is selected.](docs/screenshots/profile-details-dark.png)
 
 - Search by profile, product or client name. Combine the product filter with the client type filter (**Web**, **Terminal**, **Desktop**). **Clear filters** returns to the complete list.
-- Select a profile to see its status badges (availability, **Experimental** for the Antigravity CLI and **Managed**), product, client, session folder, working directory and executable. Long paths are shortened in the middle; hover for the full path or choose **Copy**. In a compact window, choose **Details**. After installing a client or changing its path, choose **More → Refresh detection** in the details to check again without waiting for the 30-second cache to expire.
+- Select a profile to see its status badges (availability, **Running**, and **Experimental** for the Antigravity CLI), client, session folder, working directory and executable. Long paths are shortened in the middle; hover for the full path or choose **Copy**. In a compact window, choose **Details**; you can also open the profile from there. After installing a client or changing its path, choose **More → Refresh detection** in the details to check again without waiting for the 30-second cache to expire.
 - Use **Edit** in the profile details to change the name or paths. Create a new profile to use a different product or client. If a path fails validation, Hub opens **Advanced settings** and focuses the field to correct.
-- Close the associated windows or terminal before choosing **Remove**. The confirmation describes the local data removed. Your online account stays active.
+- Close the associated windows or terminal before choosing **More → Remove profile…**. The confirmation describes the local data removed. Your online account stays active.
 - Use **Settings → Choose Chrome or Chromium…** to set a browser executable. **Use auto-detection** clears the override, checks for Chrome or Chromium immediately, and shows the result next to **Browser**.
 - Choose **System**, **Light** or **Dark** appearance in **Settings**. Use Ctrl+N (Command+N on macOS) to create a profile, Ctrl+F (Command+F on macOS) to focus search, and Tab or Shift+Tab to move between controls.
 - A green **Running** pill in the **Status** column (and a **Running** badge in the details) marks profiles whose client is open. Hub checks when it starts, every 10 seconds while its window is visible and after each launch; the column appears only while something is running.

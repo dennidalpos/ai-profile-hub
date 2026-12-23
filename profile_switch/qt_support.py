@@ -233,6 +233,18 @@ class RowDelegate(QStyledItemDelegate):
     def paint(self, painter, option, index):
         super().paint(painter, option, index)
         self.outline(painter, option)
+        self.mark_current(painter, option, index)
+
+    def initStyleOption(self, option, index):
+        super().initStyleOption(option, index)
+        option.state &= ~QStyle.StateFlag.State_HasFocus  # The style would box one cell of a row that acts as a whole.
+
+    def mark_current(self, painter, option, index):
+        """An accent bar on the current row while the list has keyboard focus, also when the row is not selected."""
+        table = self.parent()
+        if index.column() == 0 and table.hasFocus() and index.row() == table.currentIndex().row():
+            painter.fillRect(QRect(option.rect.left(), option.rect.top(), 3, option.rect.height()),
+                             QColor(THEME.get("accent", "#2458B8")))
 
     @staticmethod
     def outline(painter, option):
@@ -276,9 +288,9 @@ class StatusPillDelegate(RowDelegate):
         font.setWeight(QFont.Weight.DemiBold)
         painter.setFont(font)
         metrics = QFontMetrics(font)
-        width = min(option.rect.width() - 8, metrics.horizontalAdvance(text) + 20)
+        width = min(option.rect.width() - 15, metrics.horizontalAdvance(text) + 20)
         height = min(option.rect.height() - 10, metrics.height() + 6)
-        rect = option.rect.adjusted(4, 0, 0, 0)
+        rect = option.rect.adjusted(11, 0, 0, 0)  # Level with the header text.
         rect.setWidth(width)
         rect.setHeight(height)
         rect.moveTop(option.rect.top() + (option.rect.height() - height) // 2)
@@ -316,11 +328,20 @@ class Worker(QRunnable):
 
 
 def combo_arrow(color):
-    """A drop-down chevron in the theme's text color; style sheets need a file, so it is cached in the data folder.
+    """A drop-down chevron in the theme's text color."""
+    return glyph("arrow", color, ((5, 9), (12, 16), (19, 9)))
+
+
+def check_mark(color):
+    return glyph("check", color, ((5, 12), (10, 17), (19, 7)))
+
+
+def glyph(name, color, points):
+    """A small line icon; style sheets need a file, so it is cached in the data folder.
 
     Not the shared temp folder: on a multi-user system another account could create that name first.
     """
-    path = Path(private_directory(data_root() / "cache")) / f"arrow-{color.lstrip('#')}.png"
+    path = Path(private_directory(data_root() / "cache")) / f"{name}-{color.lstrip('#')}.png"
     if not path.exists():
         image = QImage(24, 24, QImage.Format.Format_ARGB32)
         image.fill(Qt.GlobalColor.transparent)
@@ -330,7 +351,7 @@ def combo_arrow(color):
             pen.setCapStyle(Qt.PenCapStyle.RoundCap)
             pen.setJoinStyle(Qt.PenJoinStyle.RoundJoin)
             painter.setPen(pen)
-            painter.drawPolyline([QPoint(5, 9), QPoint(12, 16), QPoint(19, 9)])
+            painter.drawPolyline([QPoint(x, y) for x, y in points])
         image.save(str(path))
     return path.as_posix()
 
@@ -344,8 +365,7 @@ def apply_theme(app, preference):
                "primaryHover": "#AECBFF", "primaryPressed": "#6E9DEB",
                "okText": "#8EE0A8", "okBg": "#1F3A2B", "okBorder": "#34624A",
                "warnText": "#F4C97A", "warnBg": "#3E3220", "warnBorder": "#65502B",
-               "errText": "#FF9E9E", "errBg": "#442528", "errBorder": "#6F3F42",
-               "infoText": "#A3C6FF", "infoBg": "#223652", "infoBorder": "#35507A"}
+               "errText": "#FF9E9E", "errBg": "#442528", "errBorder": "#6F3F42"}
               if dark else
               {"canvas": "#F5F6F8", "surface": "#FFFFFF", "text": "#202631", "muted": "#596474",
                "border": "#D7DDE5", "accent": "#2458B8", "selected": "#E2EBFC", "buttonText": "#FFFFFF",
@@ -353,8 +373,7 @@ def apply_theme(app, preference):
                "primaryHover": "#19478F", "primaryPressed": "#14376F",
                "okText": "#14683A", "okBg": "#E2F4E9", "okBorder": "#A5D5B8",
                "warnText": "#7D5200", "warnBg": "#FFF0D0", "warnBorder": "#E6C888",
-               "errText": "#A8211A", "errBg": "#FDE6E5", "errBorder": "#E7ADA9",
-               "infoText": "#1B4C9A", "infoBg": "#E2EBFC", "infoBorder": "#B4CBF1"})
+               "errText": "#A8211A", "errBg": "#FDE6E5", "errBorder": "#E7ADA9"})
     # Follow the system font: the design's 14 px body (10.5 pt) is the floor, a larger system font scales the
     # text and every size derived from it (controls, rail, rows) with it.
     system_size = app.font().pointSizeF()
@@ -363,7 +382,8 @@ def apply_theme(app, preference):
     THEME.update(colors)
     THEME["scale"] = body / BODY_POINTS
     sizes = {"body": round(body, 1), "heading": round(body * 22 / 14, 1), "sectionSize": round(body * 18 / 14, 1),
-             "small": round(body * 12 / 14, 1), "control": scaled(28), "controlSmall": scaled(24), "arrow": combo_arrow(colors["text"])}
+             "small": round(body * 12 / 14, 1), "control": scaled(28), "controlSmall": scaled(24), "arrow": combo_arrow(colors["text"]),
+             "check": check_mark(colors["buttonText"]), "checkBox": scaled(16), "checkBoxInner": scaled(16) - 2}
     palette = QPalette()
     for role, key in ((QPalette.ColorRole.Window, "canvas"), (QPalette.ColorRole.Base, "surface"),
                       (QPalette.ColorRole.AlternateBase, "canvas"), (QPalette.ColorRole.WindowText, "text"),
@@ -380,12 +400,14 @@ def apply_theme(app, preference):
         QLabel#heading { font-size: %(heading)spt; font-weight: 600; }
         QLabel#section { font-size: %(sectionSize)spt; font-weight: 600; }
         QLabel[muted="true"] { color: %(muted)s; }
-        QLabel#statusBadge { background: %(selected)s; color: %(text)s; border: 1px solid %(border)s;
+        QLabel[error="true"] { color: %(errText)s; }
+        QFrame#errorBanner { background: %(errBg)s; border-bottom: 1px solid %(errBorder)s; }
+        QFrame#errorBanner QLabel { color: %(errText)s; }
+        QLabel#statusBadge { background: %(canvas)s; color: %(text)s; border: 1px solid %(border)s;
             border-radius: 9px; padding: 1px 9px; font-size: %(small)spt; font-weight: 600; }
         QLabel#statusBadge[tone="success"] { background: %(okBg)s; color: %(okText)s; border-color: %(okBorder)s; }
         QLabel#statusBadge[tone="warning"] { background: %(warnBg)s; color: %(warnText)s; border-color: %(warnBorder)s; }
         QLabel#statusBadge[tone="danger"] { background: %(errBg)s; color: %(errText)s; border-color: %(errBorder)s; }
-        QLabel#statusBadge[tone="info"] { background: %(infoBg)s; color: %(infoText)s; border-color: %(infoBorder)s; }
         QLabel[caption="true"] { color: %(muted)s; font-size: %(small)spt; }
         QFrame#rail { background: %(surface)s; border-right: 1px solid %(border)s; }
         QFrame#inspector { background: %(surface)s; border: 1px solid %(border)s; border-radius: 6px; }
@@ -408,19 +430,26 @@ def apply_theme(app, preference):
         QPushButton[role="small"] { min-height: %(controlSmall)spx; padding: 0 6px; font-size: %(small)spt; border-color: transparent;
             background: transparent; color: %(accent)s; text-decoration: underline; }
         QPushButton[role="small"]:disabled { border-color: transparent; background: transparent; }
-        QPushButton[role="danger"] { color: %(errText)s; border-color: %(errBorder)s; }
-        QPushButton[role="danger"]:enabled:hover { background: %(errBg)s; border-color: %(errText)s; }
-        QPushButton[role="danger"]:disabled { color: %(muted)s; border-color: %(disabledButtonBorder)s; }
+        QPushButton[role="nav"] { text-align: left; border-color: transparent; background: transparent; }
+        QPushButton[role="nav"]:checked { background: %(selected)s; }
         QPushButton::menu-indicator { subcontrol-position: right center; subcontrol-origin: padding; right: 6px; }
-        QPushButton[menu="true"] { padding-right: 20px; }
+        QPushButton[menu="true"] { padding-right: 24px; }
         QPushButton:enabled:focus, QComboBox:focus, QLineEdit:focus { border: 2px solid %(accent)s; padding: 0 9px; }
         QComboBox:focus { padding-right: 21px; }
-        QPushButton[menu="true"]:enabled:focus { padding-right: 19px; }
+        QPushButton[menu="true"]:enabled:focus { padding-right: 23px; }
         QPushButton[primary="true"]:enabled:focus { border-color: %(text)s; }
+        QCheckBox { spacing: 8px; }
+        QCheckBox::indicator { width: %(checkBox)spx; height: %(checkBox)spx; border: 1px solid %(controlBorder)s;
+            border-radius: 4px; background: %(surface)s; }
+        QCheckBox::indicator:hover { border-color: %(accent)s; }
+        QCheckBox::indicator:checked { background: %(accent)s; border-color: %(accent)s; image: url("%(check)s"); }
+        QCheckBox:focus { color: %(accent)s; }
+        QCheckBox::indicator:focus { border: 2px solid %(accent)s; width: %(checkBoxInner)spx; height: %(checkBoxInner)spx; }
+        QCheckBox::indicator:checked:focus { border-color: %(text)s; }
         QTableView:focus { border-color: %(accent)s; }
         QTableView { background: %(surface)s; border: 1px solid %(border)s; border-radius: 6px;
             gridline-color: %(border)s; selection-background-color: %(selected)s; selection-color: %(text)s; }
-        QHeaderView::section { background: %(canvas)s; color: %(muted)s; padding: 8px 8px;
+        QHeaderView::section { background: %(canvas)s; color: %(muted)s; padding: 8px 11px;
             border: 0; border-bottom: 1px solid %(border)s; font-weight: 600; text-align: left; }
         QTableView::item { padding: 4px 8px; }
         QScrollArea { border: 0; background: transparent; }

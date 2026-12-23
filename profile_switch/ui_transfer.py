@@ -12,18 +12,16 @@ from .ui_widgets import button, label
 
 DISCLAIMER = (
     "Before you continue:\n"
-    "• This is a copy of one moment in time. Afterwards the profile and the original client diverge: new chats, "
-    "MCP servers and settings are not synchronised.\n"
+    "• This is a one-time copy. Later chats, MCP servers and settings are not synchronised.\n"
+    "• Nothing in the destination is overwritten. Changed files are backed up in the diagnostics folder first.\n"
     "• MCP servers can contain tokens or keys in plain text (env, headers). They are copied as they are.\n"
-    "• Sign-in credentials are never copied; each profile needs its own login.\n"
-    "• Chat history is tied to the repository path. If the working directory differs, history may not be found.\n"
+    "• Sign-in credentials are never copied. Each profile needs its own login.\n"
+    "• Chat history is tied to the repository path and may not be found from another working directory.\n"
+    "• Skills, plugins and history take extra disk space. Third-party plugins keep their permissions.\n"
     "• Do not use the same account or desktop session in the original client and in a profile at the same time: "
     "the provider may sign you out or invalidate tokens.\n"
-    "• Skills, plugins and history are duplicated and use extra disk space; third-party plugins keep their permissions.\n"
-    "• Nothing in the destination is overwritten. Changed files are backed up first and can be restored from the "
-    "diagnostics folder.\n"
-    "• Account isolation is not guaranteed for every client, and using several accounts may be restricted by the "
-    "provider's terms. This project is not affiliated with the providers; you are responsible for your use.")
+    "• Account isolation is not guaranteed for every client, and the provider's terms may restrict using several "
+    "accounts. This project is not affiliated with the providers; you are responsible for your use.")
 
 
 class TransferProgressDialog(QDialog):
