@@ -887,6 +887,44 @@ def test_text_and_fixed_sizes_follow_a_larger_system_font(qapp):
         qt_support.apply_theme(qapp, "System")
 
 
+@pytest.mark.parametrize("points", [None, 21])
+@pytest.mark.parametrize("screen", [(800, 800), (1024, 500), (3840, 2080)])
+def test_transfer_warning_can_be_read_on_any_screen(window, qtbot, qapp, monkeypatch, screen, points):
+    from PySide6.QtCore import QRect
+    from PySide6.QtGui import QFont
+    from PySide6.QtWidgets import QLabel, QScrollArea
+    from profile_switch import qt_support, ui_transfer
+    from profile_switch.transfer import Category
+    original = QFont(qapp.font())
+    available = QRect(0, 0, *screen)
+    monkeypatch.setattr(window, "screen", lambda: SimpleNamespace(availableGeometry=lambda: available))
+    found = [Category(f"key{number}", "Skills, agents, commands and plugins", ()) for number in range(6)]
+    try:
+        if points:
+            qapp.setFont(QFont(original.family(), points))
+        qt_support.apply_theme(qapp, "Dark")
+        dialog = ui_transfer.TransferDialog(window, window.store.profiles()[0], found, ui.IMPORT)
+        qtbot.addWidget(dialog)
+        dialog.show()
+        qtbot.wait(20)
+        warning = next(item for item in dialog.findChildren(QLabel) if item.text() == ui_transfer.DISCLAIMER)
+        assert warning.height() >= warning.heightForWidth(warning.width())  # No line is cut off.
+        assert dialog.height() < available.height()
+        for widget in (dialog.agree, dialog.start):
+            assert dialog.rect().contains(QRect(widget.mapTo(dialog, widget.rect().topLeft()), widget.size()))
+        scroll = dialog.findChild(QScrollArea)
+        bar = scroll.verticalScrollBar()
+        assert (bar.maximum() == 0) == (screen == (3840, 2080))  # A large screen needs no scrolling.
+        assert points or scroll.horizontalScrollBar().maximum() == 0
+        assert dialog.boxes[0].hasFocus()
+        bar.setValue(bar.maximum())
+        end = warning.mapTo(scroll.viewport(), warning.rect().bottomLeft()).y()
+        assert end <= scroll.viewport().height()
+    finally:
+        qapp.setFont(original)
+        qt_support.apply_theme(qapp, "System")
+
+
 def test_inspector_badges_wrap_and_nothing_is_clipped(window, qtbot):
     from PySide6.QtCore import QPoint
     window.resize(1100, 600)

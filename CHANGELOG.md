@@ -20,6 +20,7 @@
 - `setup.cmd` and `setup.sh` also build installers in `setups/installers/`, each with a desktop shortcut: a per-user Inno Setup installer on Windows (Start menu shortcut and uninstaller, no administrator rights), a `.pkg` for `/Applications` on macOS, and on Linux a `tar.gz` with a per-user `install.sh`, a `.deb` for `/opt` and an AppImage (`--install` adds the menu entry and desktop link). A missing installer tool stops the build before compiling; `--no-installer` builds only the package. `python scripts/package_installers.py fetch-appimage-tools` downloads the pinned appimagetool 1.9.1 and runtime 20251108 and checks their SHA-256. The release-candidate workflow keeps the installers with their checksums and provenance.
 
 ### Fixed
+- The window of **Import settings from original…** and **Transfer settings to original…** cut off part of its warning when the screen was too low for it. It now uses the height of the screen; if that is not enough, the choices and the warning scroll, and **I understand** and the buttons stay visible.
 - The note under **Client** in the profile form was cut off when it needed more than one line.
 - Windows: a Codex profile could not be removed while the browser ran its ChatGPT extension connector, and Hub only said to close the client. It now asks you to close all browser windows; nothing is deleted until then.
 - Windows: removing a Codex profile left read-only files in a hidden `.deleting` folder. They are now deleted with the profile, and earlier leftovers at the next start of Hub.

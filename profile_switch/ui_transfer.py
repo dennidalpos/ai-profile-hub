@@ -2,11 +2,12 @@
 
 
 
-from PySide6.QtWidgets import (QCheckBox, QDialog, QHBoxLayout, QProgressBar, QVBoxLayout)
+from PySide6.QtWidgets import (QCheckBox, QDialog, QHBoxLayout, QProgressBar, QScrollArea, QVBoxLayout, QWidget)
 
 from .transfer import IMPORT, format_size
 
 
+from .qt_support import scaled
 from .ui_widgets import button, label
 
 
@@ -79,14 +80,24 @@ class TransferDialog(QDialog):
             "Copy configuration from the original client into this profile." if importing else
             "Copy configuration from this profile back into the original client. Close the original client first."),
             muted=True))
+        content = QWidget()
+        choices = QVBoxLayout(content)
+        choices.setContentsMargins(0, 0, 0, 0)
         self.boxes = []
         for category in found:
             box = QCheckBox(category.label + (" (may contain secrets)" if category.sensitive else ""))
             box.setChecked(category.key in ("mcp", "settings", "desktop-mcp", "instructions", "ide"))
             box.setProperty("key", category.key)
-            layout.addWidget(box)
+            choices.addWidget(box)
             self.boxes.append(box)
-        layout.addWidget(label(DISCLAIMER, muted=True))
+        choices.addWidget(label(DISCLAIMER, muted=True))
+        choices.addStretch()
+        self.scroll = QScrollArea()
+        self.scroll.setAccessibleName("What to copy and what to know before you continue")
+        self.scroll.setWidgetResizable(True)
+        self.scroll.setWidget(content)
+        content.setAutoFillBackground(False)  # setWidget turns it on, which hides the dialog surface.
+        layout.addWidget(self.scroll, 1)
         self.agree = QCheckBox("I understand")
         layout.addWidget(self.agree)
         actions = QHBoxLayout()
@@ -97,6 +108,21 @@ class TransferDialog(QDialog):
         self.agree.toggled.connect(self.start.setEnabled)
         actions.addWidget(self.start)
         layout.addLayout(actions)
+        self.fit_to_screen(launcher.screen().availableGeometry())
+        self.boxes[0].setFocus()
+
+    def fit_to_screen(self, available):
+        """Show everything when the screen has room; otherwise the choices and the warning scroll.
+
+        Without a size of its own, Qt limits a dialog to two thirds of the screen and squeezes the text.
+        """
+        layout, content = self.layout(), self.scroll.widget()
+        margins = layout.contentsMargins()
+        sides = margins.left() + margins.right()
+        width = min(content.sizeHint().width() + sides, available.width() - scaled(32))
+        rest = layout.totalHeightForWidth(width) - self.scroll.sizeHint().height()
+        height = content.heightForWidth(width - sides) + rest
+        self.resize(width, min(height, available.height() - scaled(64)))  # Room for the title bar.
 
     def chosen(self):
         return [box.property("key") for box in self.boxes if box.isChecked()]

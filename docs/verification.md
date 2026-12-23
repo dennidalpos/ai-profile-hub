@@ -576,3 +576,12 @@ Source at `38bd333` (same app code as `9b3c96e`), PySide6 6.12.1. No client was 
 - "Profile not saved." stays in the status bar after the form is left and a new one is opened.
 
 Not tested: a real screen reader, macOS, a full Linux desktop, `xcb`, and real clients on Linux.
+
+## Transfer window on low screens on 2026-12-24
+
+The cut-off warning found in the previous section is fixed. Qt limits a dialog without a size of its own to two thirds of the screen and squeezed the text to fit. The window now sizes itself, and the choices and the warning scroll when the screen is too low.
+
+- A new test with six categories, normal and large text and three screen sizes fails on the code before the fix. The full suite (416 passed, 8 skipped) and ruff passed on Windows with Python 3.12.
+- Rendered on Windows with the app's Fusion style and simulated screens: everything fits without a scroll bar in 1920×1040. In 1097×560 (light) and 1280×680 with large text (dark) the scroll bar is there, the end of the warning can be reached and **I understand** and the buttons are visible.
+
+Not tested: the window in the installed Hub, a real low or scaled screen, and macOS and Linux on screen.
