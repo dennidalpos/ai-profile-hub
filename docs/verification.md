@@ -409,4 +409,4 @@ Checked from the source at `3a88165` on Windows 11 26300 with Python 3.12.10, in
 
 Not tested: the installed Hub, a real client started from Details, the web and desktop launches, the appearance of the terminal window, **More** in the light appearance, a screen reader, and macOS and Linux.
 
-The installed Claude Desktop, Claude Code, Codex, Antigravity and Node versions were compared again after these checks and match the ones recorded earlier on this day. The `find_binary` function of Hub resolves each of these clients. Link handlers were not checked and no real client was started.
+The installed Claude Desktop, Claude Code, Codex, Antigravity and Node versions were compared again before these checks and match the ones recorded earlier on this day. The `find_binary` function of Hub resolves each of these clients. Link handlers were not checked and no real client was started.
