@@ -816,10 +816,12 @@ def test_inspector_badges_wrap_and_nothing_is_clipped(window, qtbot):
     window.select_id(window.model.profiles[0].id)
     qtbot.waitUntil(lambda: window.inspector.isVisible() and window.selected() is not None)
     window.inspection_finished(window.inspect_generation, Availability(True, "ok", "/synthetic/client"))
-    for badge in (window.detail_badge, window.detail_running, window.detail_experimental):
+    badges = (window.detail_badge, window.detail_running, window.detail_experimental)
+    for badge in badges:
         badge.show()
     window.detail_folder.set_value("D:/synthetic/AppData/Local/AIProfileHub/sessions/" + "a" * 32)
-    window.inspector.setFixedWidth(260)
+    # As wide as the badges without gaps and margins, so they cannot share a row with any system font.
+    window.inspector.setFixedWidth(sum(badge.sizeHint().width() for badge in badges))
     qtbot.wait(50)
     width = window.inspector.width()
     for widget in (window.detail_badge, window.detail_running, window.detail_experimental,
@@ -828,7 +830,7 @@ def test_inspector_badges_wrap_and_nothing_is_clipped(window, qtbot):
         assert right <= width, f"{widget.text()} is clipped at {right} of {width}"
     rows = {widget.mapTo(window.inspector, QPoint(0, 0)).y() for widget in
             (window.detail_badge, window.detail_running, window.detail_experimental)}
-    assert len(rows) > 1  # three badges cannot share one 260 px row
+    assert len(rows) > 1
 
 
 def test_actions_stay_disabled_until_startup_checks_finish(qtbot, tmp_path, monkeypatch):
