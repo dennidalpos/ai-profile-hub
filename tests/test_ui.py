@@ -488,10 +488,68 @@ def test_busy_launch_shortcut_keeps_the_retry_mode(window, qtbot):
 def test_retry_is_hidden_when_failed_profiles_are_removed(window, qtbot):
     window.last_failed = [window.model.profiles[0].id]
     window.retry_button.show()
-    window.store.delete(window.model.profiles[0])
-    window.removed()
+    profile = window.model.profiles[0]
+    window.store.delete(profile)
+    window.removed(profile.id)
     assert window.last_failed == []
     assert not window.retry_button.isVisible()
+
+
+def launched(profile):
+    return OperationResult(profile.id, profile.name, True, "Launch requested. Verify the account in the client.")
+
+
+@pytest.mark.parametrize("remaining", [[], [4242]])
+def test_quit_clears_the_launch_message_unless_the_client_stays_open(window, qtbot, remaining):
+    window.resize(760, 560)
+    profile = window.model.profiles[0]
+    window.select_id(profile.id)
+    window.show_details()
+    window.launch_finished([launched(profile)])
+    assert window.details_result_scroll.isVisible()
+    window.service.quit_profile = lambda _profile: remaining
+    window.quit_client()
+    qtbot.waitUntil(lambda: not window.busy)
+    assert window.details_result_scroll.isVisible() == bool(remaining)
+    window.show_profiles()
+    assert window.result_scroll.isVisible() == bool(remaining)
+    assert ("Launch requested" in window.result_text.text()) == bool(remaining)
+
+
+def test_a_failed_quit_keeps_the_launch_message(window, qtbot, monkeypatch):
+    profile = window.model.profiles[0]
+    window.select_id(profile.id)
+    window.launch_finished([launched(profile)])
+    monkeypatch.setattr(window, "report_error", lambda _error: None)
+    window.service.quit_profile = Mock(side_effect=OSError("synthetic"))
+    window.quit_client()
+    qtbot.waitUntil(lambda: not window.busy)
+    assert window.result_scroll.isVisible() and "Launch requested" in window.result_text.text()
+
+
+def test_remove_clears_only_the_launch_entry_of_that_profile(window, qtbot, monkeypatch):
+    first, second = window.model.profiles
+    window.launch_finished([launched(first),
+                            OperationResult(second.id, second.name, False, "Synthetic failure", "Try again")])
+    window.select_id(first.id)
+    monkeypatch.setattr(ui.QMessageBox, "question", lambda *a, **k: QMessageBox.StandardButton.Yes)
+    window.remove_profile()
+    qtbot.waitUntil(lambda: not window.busy)
+    assert window.result_text.text() == f"{second.name}: Synthetic failure\nTry again"
+    assert window.result_scroll.isVisible() and window.retry_button.isVisible()
+    window.removed(second.id)
+    assert not window.result_scroll.isVisible() and not window.retry_button.isVisible()
+
+
+def test_quit_keeps_a_transfer_report(window, qtbot):
+    profile = window.model.profiles[0]
+    window.select_id(profile.id)
+    window.launch_finished([launched(profile)])
+    window.transfer_finished(SimpleNamespace(summary=lambda: "3 files copied", conflicts=[], errors=[]))
+    window.service.quit_profile = lambda _profile: []
+    window.quit_client()
+    qtbot.waitUntil(lambda: not window.busy)
+    assert window.result_text.text() == "3 files copied" and window.result_scroll.isVisible()
 
 
 def test_editor_draft_is_kept_until_discard_is_confirmed(window, qtbot, monkeypatch):

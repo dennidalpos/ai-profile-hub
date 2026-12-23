@@ -62,6 +62,7 @@ class Launcher(QMainWindow):
         self.job_id = self.inspect_generation = 0
         self.inspected_profile = None
         self.last_failed = []
+        self.launch_results = []
         self.last_login = False
         self.transfer_profile = None
         self.claude_relay = None
@@ -810,7 +811,8 @@ class Launcher(QMainWindow):
                                 "Hub removes the entry when the sign-in ends.")
                 results = [replace(results[0], message=message)]
         self.last_failed = [result.profile_id for result in results if not result.succeeded]
-        self.result_text.setText("\n\n".join(f"{r.name}: {r.message}" + (f"\n{r.recovery}" if r.recovery else "") for r in results))
+        self.launch_results = list(results)
+        self.result_text.setText(self.launch_report())
         self.result_scroll.show()
         self.retry_button.setVisible(bool(self.last_failed))
         if self.pages.currentWidget() == self.details_page:
@@ -827,6 +829,25 @@ class Launcher(QMainWindow):
         if login and len(results) == 1 and results[0].processes:
             profile = self.store.profile(results[0].profile_id)
             self.offer_close(profile, results[0].processes, lambda: self.launch(login=True, profiles=[profile]))
+
+    def launch_report(self):
+        return "\n\n".join(f"{r.name}: {r.message}" + (f"\n{r.recovery}" if r.recovery else "")
+                           for r in self.launch_results)
+
+    def forget_launch(self, identifier):
+        """Drop one profile's entry from the launch message; other entries and a transfer report stay."""
+        shown = self.launch_report()
+        self.launch_results = [result for result in self.launch_results if result.profile_id != identifier]
+        self.last_failed = [failed for failed in self.last_failed if failed != identifier]
+        report = self.launch_report()
+        for text, scroll in ((self.result_text, self.result_scroll), (self.details_result, self.details_result_scroll)):
+            if text.text() == shown:
+                text.setText(report)
+                if not report:
+                    scroll.hide()
+        if not self.last_failed:
+            self.retry_button.hide()
+            self.details_retry.hide()
 
     def offer_close(self, profile, processes, retry):
         listing = "\n".join(f"• {name} (PID {pid})" for pid, name in processes)
@@ -1216,14 +1237,14 @@ class Launcher(QMainWindow):
                                      QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
                                      QMessageBox.StandardButton.No)
         if reply == QMessageBox.StandardButton.Yes:
-            self.mutate("Removing profile…", lambda: self.store.delete(profile), lambda _result: self.removed())
+            self.mutate("Removing profile…", lambda: self.store.delete(profile), lambda _result: self.removed(profile.id))
 
-    def removed(self):
+    def removed(self, identifier):
         self.service.invalidate()
         self.refresh()
         known = {profile.id for profile in self.model.profiles}
-        self.last_failed = [identifier for identifier in self.last_failed if identifier in known]
-        self.retry_button.setVisible(bool(self.last_failed))
+        self.last_failed = [failed for failed in self.last_failed if failed in known]
+        self.forget_launch(identifier)
         self.statusBar().showMessage("Profile removed.")
 
     def choose_browser(self):
@@ -1259,6 +1280,7 @@ class Launcher(QMainWindow):
                            "Close it from its own window or tray icon, then refresh.")
             else:
                 message = "Client quit."
+                self.forget_launch(profile.id)
             self.statusBar().showMessage(message)
             announce(self.statusBar(), message)
             self.refresh_running()
