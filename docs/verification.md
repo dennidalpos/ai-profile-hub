@@ -540,3 +540,18 @@ Installed build of `9b3c96e` (EXE SHA-256 `65df62b1...`) on Windows 11 26300, da
 | **More**, **Quit this profile's client** | **Running** and both launch messages disappear, and the status bar shows **Client quit.** The recorder saw both client processes of that profile end |
 
 Not tested: the same steps in the light appearance, and the launch message after **Remove profile…**.
+
+## Recovery of the Codex browser extension on 2026-12-23 and 24
+
+Installed Hub build of `9b3c96e`, Codex Store 26.1218.5643.0 and Google Chrome on Windows 11 26300. At the start, the shared file still named the connector of the profile removed in the live test above, a path that no longer exists. A read-only recorder logged the shared file, the processes and the foreground window. **The extension did not recover in this test.**
+
+| Step | Result |
+|---|---|
+| Existing Codex profile with the Chrome plugin enabled, opened from Hub for 36 s, quit and opened again | The shared file was not rewritten, and still had not been about 11 minutes after the second start. In the earlier live test it had changed 11 s after a profile started |
+| Owner asked to close and reopen Chrome | The main Chrome process was the same one before and after, started at 22:59, so Chrome had not ended. It had started after the removal, with the shared file already naming the missing connector |
+| Codex asked to open a page with the Chrome extension | The page opened in Chrome, but not through the extension: the browser list in the conversation held only the built-in browser, no `extension-host.exe` was running afterwards, and the later tool results refer to `chrome.exe` windows |
+
+- An opened page does not prove that the extension works. Check that the shared file names an existing connector and that Chrome runs `extension-host.exe` from that profile.
+- Opening another profile that has the plugin is therefore not always enough. Why the file was not rewritten is unknown.
+
+Not tested: a full Chrome restart with a valid shared file, the other existing Codex profile, and installing the Chrome plugin again.

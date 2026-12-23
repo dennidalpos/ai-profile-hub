@@ -26,7 +26,7 @@ These checks need a real machine or account and cannot be automated. Record the 
 ## Codex browser extension (Windows, test accounts)
 - [ ] With the Chrome plugin installed in two Codex profiles, open both and use the extension from each: record which profile reaches the browser.
 - [ ] While the browser runs `extension-host.exe` from a profile, remove that profile in Hub: Hub deletes nothing and asks you to close all browser windows. Close them and remove the profile again: it succeeds and no `.deleting` folder is left.
-- [ ] After that removal, open another Codex profile that has the plugin, restart the browser and confirm the extension connects again.
+- [ ] After that removal, open another Codex profile that has the plugin, restart the browser and confirm the extension connects again. An opened page is not enough: check that `%LOCALAPPDATA%\OpenAI\extension\com.openai.codexextension.json` names that profile and that the browser runs its `extension-host.exe`.
 
 ## Link handlers with several Hub windows (Windows)
 Start Hub from the Start menu, not as administrator and not from the last page of the setup. The harmless probe is `Start-Process 'claude://claude.ai/new'`. Read the registry from a normal terminal: a shell inside the packaged Claude Desktop can show an older private copy.
