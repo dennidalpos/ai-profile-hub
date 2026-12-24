@@ -612,3 +612,22 @@ Codex Store 26.1218.5643.0, Inno Setup 6.7.3, Windows 11 26300. This explains th
 - Other clients that use junctions or symbolic links in their folders could be affected in the same way. This was not checked.
 
 Not tested: the real setup with the new last page, and the recovery itself. No Codex profile was opened after the cause was found, and the shared file still names the removed profile.
+
+## New setup and recovery of the Codex extension on 2026-12-24
+
+Local build of `894ff41` (installed EXE identical to the built one, SHA-256 `70e48583...`), Codex Store 26.1218.5643.0 and Google Chrome on Windows 11 26300. The owner ran the setup, opened Hub from its last page and opened the profile that had failed before. A read-only recorder logged the processes, their RedirectionGuard setting, event 32 and the shared file. **The extension recovered.**
+
+| Step | Result |
+|---|---|
+| Setup | RedirectionGuard on in the setup's own process |
+| Hub opened from the last page | Started by `explorer.exe`, RedirectionGuard off |
+| Codex profile opened from that Hub | RedirectionGuard off. No event 32 |
+| Shared file | Written again 9 s after the profile started. It names the connector of this profile, which exists |
+| Chrome, running since before the setup | Started `extension-host.exe` of this profile 2 s later, without a restart |
+
+The other fixes of 2026-12-24 were then looked at in the same Hub, dark appearance, operated with the owner's consent:
+
+- **Import settings from original…** on a stopped Codex profile: the whole warning, **I understand** and the buttons are visible without scrolling. The window was then cancelled and nothing was imported.
+- **New profile** saved without a name: the error is shown under the field and "Profile not saved." in the status bar. It disappears when the form is left, and no profile was created.
+
+Not tested: a page request through the extension, the removal of a profile while Chrome runs its connector, the import window on a low screen, and a setup started as administrator.
