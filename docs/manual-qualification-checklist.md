@@ -26,7 +26,7 @@ These checks need a real machine or account and cannot be automated. Record the 
 ## Codex browser extension (Windows, test accounts)
 - [ ] With the Chrome plugin installed in two Codex profiles, open both and use the extension from each: record which profile reaches the browser.
 - [ ] While the browser runs `extension-host.exe` from a profile, remove that profile in Hub: Hub deletes nothing and asks you to close all browser windows. Close them and remove the profile again: it succeeds and no `.deleting` folder is left.
-- [ ] After that removal, start Hub from the Start menu, open another Codex profile that has the plugin, restart the browser and confirm the extension connects again. An opened page is not enough: check that `%LOCALAPPDATA%\OpenAI\extension\com.openai.codexextension.json` names that profile and that the browser runs its `extension-host.exe`.
+- [ ] After that removal, start Hub from the Start menu, open another Codex profile that has the plugin and confirm the extension connects again, restarting the browser if it does not. An opened page is not enough: check that `%LOCALAPPDATA%\OpenAI\extension\com.openai.codexextension.json` names that profile and that the browser runs its `extension-host.exe`.
 
 ## Link handlers with several Hub windows (Windows)
 Start Hub from the Start menu, not as administrator and not from the last page of the setup. The harmless probe is `Start-Process 'claude://claude.ai/new'`. Read the registry from a normal terminal: a shell inside the packaged Claude Desktop can show an older private copy.
@@ -38,6 +38,7 @@ Start Hub from the Start menu, not as administrator and not from the last page o
 - [ ] Start Hub with **Run as administrator**: the warning is visible on every page and Hub stays usable.
 - [ ] Close it and open it from the Start menu: there is no warning.
 - [ ] Run the setup with a double-click in Explorer and open Hub from its last page: record whether the warning appears. Then open a Codex profile that has the Chrome plugin: the log **Microsoft-Windows-Security-Mitigations/KernelMode** in Event Viewer has no new event 32 for `ChatGPT.exe`.
+- [ ] Run the setup with **Run as administrator** and open Hub from its last page: record whether the warning appears.
 
 ## Interface
 - [ ] In **New profile**, choose **Codex** and **ChatGPT desktop app**: the note under **Client** is shown in full. Choose **Codex CLI**: the space shrinks to one line.

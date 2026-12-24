@@ -611,7 +611,7 @@ Codex Store 26.1218.5643.0, Inno Setup 6.7.3, Windows 11 26300. This explains th
 - That the Hub of those starts had been opened from the last page is inferred from the blocked events; its start was not recorded. A Hub started outside the setup, checked on 2026-12-24, did not have the protection.
 - Other clients that use junctions or symbolic links in their folders could be affected in the same way. This was not checked.
 
-Not tested: the real setup with the new last page, and the recovery itself. No Codex profile was opened after the cause was found, and the shared file still names the removed profile.
+Not tested at that point: the real setup with the new last page, and the recovery itself. The next section covers both.
 
 ## New setup and recovery of the Codex extension on 2026-12-24
 
@@ -631,3 +631,9 @@ The other fixes of 2026-12-24 were then looked at in the same Hub, dark appearan
 - **New profile** saved without a name: the error is shown under the field and "Profile not saved." in the status bar. It disappears when the form is left, and no profile was created.
 
 Not tested: a page request through the extension, the removal of a profile while Chrome runs its connector, the import window on a low screen, and a setup started as administrator.
+
+## Provider versions on 2026-12-24
+
+Compared with the last versions recorded above, and unchanged: Claude Desktop Store 19.56994.1.0, Codex Store 26.1218.5643.0, Codex CLI 0.180.0, Claude Code 2.1.356, `agy` 1.6.3, Antigravity App 2.43.0, Antigravity IDE 2.10.0 and Node 26.15.1. Gemini CLI and Qwen are not installed, and `copilot` is still the VS Code shim.
+
+Hub's `find_binary` resolves every installed client. Not repeated: the separate data folders of each client and the registered link handlers.
