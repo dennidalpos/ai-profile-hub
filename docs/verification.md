@@ -594,3 +594,21 @@ The gaps listed in the Ubuntu and screen reader section are closed, and "Profile
 - The tests read the names Qt exposes and record the announcements Hub sends.
 
 Not tested: how Narrator, NVDA or VoiceOver read them, the installed Hub, and macOS on screen.
+
+## Why the Codex extension did not recover, 2026-12-24
+
+Codex Store 26.1218.5643.0, Inno Setup 6.7.3, Windows 11 26300. This explains the failed recovery of 2026-12-23 and 24 above. **The cause is in Hub's setup, not in Codex.** Inno Setup now turns on the Windows protection RedirectionGuard for its own process. It blocks junctions created without administrator rights, and child processes inherit it. A Hub opened from the last page of the setup had it, and so did every client opened from that Hub.
+
+| Evidence | Result |
+|---|---|
+| Code of the Codex package | At each start Codex should write the shared file again when the plugin is installed. It first reads the plugin through the junction `chrome\latest` |
+| Codex log of the two failed starts, plugin events only | `bundled_plugins_marketplace_install_failed` in the phase `reconcile_chrome_native_host`, with `UNKNOWN: unknown error, open` on a file under `chrome\latest` |
+| Windows log Security-Mitigations/KernelMode | Event 32, untrusted redirection blocked, for `ChatGPT.exe` on that same path at 23:50:02 and 23:51:11, the times of the two starts, and twice at 00:45:52 |
+| Synthetic junction, protection off and on | Node.js reads the file when it is off, and gives the same `UNKNOWN` error when it is on. A child process inherits the setting |
+| Synthetic setup that installs nothing and starts a probe | Started directly: protection on, junction blocked. With `RedirectionGuard=no`, or started through `explorer.exe`: off, junction readable |
+
+- **Changed.** The last page of the setup now opens Hub through `explorer.exe`; the setup keeps its own protection. A new test of the setup script fails on the version before it. The full suite passed on Windows with Python 3.12 (425 passed, 8 skipped), and ruff passed.
+- That the Hub of those starts had been opened from the last page is inferred from the blocked events; its start was not recorded. A Hub started outside the setup, checked on 2026-12-24, did not have the protection.
+- Other clients that use junctions or symbolic links in their folders could be affected in the same way. This was not checked.
+
+Not tested: the real setup with the new last page, and the recovery itself. No Codex profile was opened after the cause was found, and the shared file still names the removed profile.

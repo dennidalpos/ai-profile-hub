@@ -66,6 +66,16 @@ def test_windows_script_is_per_user_with_a_default_desktop_shortcut():
     assert '{autodesktop}\\AI Profile Hub' in script
 
 
+def test_windows_setup_starts_hub_through_explorer():
+    # A direct child of Setup inherits RedirectionGuard, and so does every client Hub opens.
+    script = (installers.TEMPLATES / 'windows.iss').read_text(encoding='utf-8')
+    section = script.split('[Run]', 1)[1].split('[Code]', 1)[0]
+    entries = [line for line in section.splitlines() if line.startswith('Filename:')]
+    assert len(entries) == 1
+    assert entries[0].startswith('Filename: "{win}\\explorer.exe"; Parameters: """{app}\\ai-profile-hub.exe""";')
+    assert 'postinstall' in entries[0] and 'skipifsilent' in entries[0]
+
+
 def test_windows_uninstall_removes_only_link_handlers_of_this_installation():
     script = (installers.TEMPLATES / 'windows.iss').read_text(encoding='utf-8')
     assert "RemoveLinkHandler('AIProfileHub.ClaudeLink', '--unregister-claude-links')" in script

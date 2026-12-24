@@ -51,7 +51,9 @@ Name: "{autoprograms}\AI Profile Hub"; Filename: "{app}\ai-profile-hub.exe"; Wor
 Name: "{autodesktop}\AI Profile Hub"; Filename: "{app}\ai-profile-hub.exe"; WorkingDir: "{app}"; Tasks: desktopicon
 
 [Run]
-Filename: "{app}\ai-profile-hub.exe"; Description: "{cm:LaunchProgram,AI Profile Hub}"; Flags: nowait postinstall skipifsilent
+; Started through Explorer: a direct child of Setup inherits its RedirectionGuard, passes it on to the clients
+; it opens, and Codex then cannot follow the "latest" junction of its browser plugin.
+Filename: "{win}\explorer.exe"; Parameters: """{app}\ai-profile-hub.exe"""; Description: "{cm:LaunchProgram,AI Profile Hub}"; Flags: nowait postinstall skipifsilent
 
 [Code]
 // Hub can register itself for claude:// and codex:// links. Remove a registration only while it still

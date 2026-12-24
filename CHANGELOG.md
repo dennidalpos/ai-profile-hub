@@ -13,13 +13,14 @@
 - REFERENCE.md explains how Windows keeps the default-app choice for browser links, why Hub should not run as administrator, where the Codex CLI is looked up and that the Codex desktop logs are shared by all profiles.
 - REFERENCE.md says that distributed packages come from the release-candidate workflow, and how to open the Default apps page of the Hub link entries when the Windows search does not find it.
 - REFERENCE.md explains that since Claude Code 2.1.347 a Hub Claude profile no longer reads the global `~/.claude/CLAUDE.md`, and how to copy or import it.
-- REFERENCE.md explains that the ChatGPT browser extension is shared by all Codex profiles of a Windows user, and what to try if it stops connecting after a profile is removed, which does not always work.
+- REFERENCE.md explains that the ChatGPT browser extension is shared by all Codex profiles of a Windows user, and what to do if it stops connecting after a profile is removed.
 
 ### Added
 - Windows: when Hub runs as administrator, for example after its installer was started from an administrator window, the window now shows a warning that stays visible: the clients it opens also run as administrator and browser links may not reach it. Close Hub and open it again from the Start menu.
 - `setup.cmd` and `setup.sh` also build installers in `setups/installers/`, each with a desktop shortcut: a per-user Inno Setup installer on Windows (Start menu shortcut and uninstaller, no administrator rights), a `.pkg` for `/Applications` on macOS, and on Linux a `tar.gz` with a per-user `install.sh`, a `.deb` for `/opt` and an AppImage (`--install` adds the menu entry and desktop link). A missing installer tool stops the build before compiling; `--no-installer` builds only the package. `python scripts/package_installers.py fetch-appimage-tools` downloads the pinned appimagetool 1.9.1 and runtime 20251108 and checks their SHA-256. The release-candidate workflow keeps the installers with their checksums and provenance.
 
 ### Fixed
+- Windows: Hub opened from the last page of its setup inherited a protection of the setup (RedirectionGuard) and passed it to the clients it opened. Codex could then not read its Chrome plugin and did not reconnect the browser extension. The setup now opens Hub through Explorer. With an earlier setup, close Hub and its clients and open Hub from the Start menu.
 - Screen readers: Hub now announces the outcome of each action (profile saved or removed, shortcut created, sessions repaired, transfer cancelled, links sent or not opened, a failed client check, a search without results, a copied path). The clear button of the search field and the scrolling areas have names, Details exposes the whole path, and the note under **Client** describes its field.
 - "Profile not saved." stayed in the status bar after you left the profile form.
 - The window of **Import settings from original…** and **Transfer settings to original…** cut off part of its warning when the screen was too low for it. It now uses the height of the screen; if that is not enough, the choices and the warning scroll, and **I understand** and the buttons stay visible.
