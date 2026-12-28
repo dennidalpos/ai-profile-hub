@@ -665,3 +665,17 @@ Two Claude Desktop profiles opened from the installed Hub were running on 20.315
 - The manifest of the Claude package describes a move of the normal data folder to `%LOCALAPPDATA%\Claude-Data`. On this PC that folder exists and is empty, and `%APPDATA%\Claude` is still in use. **Import settings from original…** does not look in the new folder.
 
 Not tested: signing in to any client, a new Claude Desktop profile on this version, the import, sessions of the updated `agy` beyond `--version`, and the launches from the packaged EXE.
+
+## Setup started as administrator on 2026-12-28
+
+The owner ran the local setup built on 2026-12-26 (SHA-256 `443affaa...`) with **Run as administrator** on Windows 11 26300 and opened Hub from its last page. The installed EXE is identical to the built one (`1a2cdb45...`); the build has no recorded commit, and `main` had no code change after `894ff41`. A read-only recorder logged the processes with their elevation and RedirectionGuard setting.
+
+| Process | Elevated | RedirectionGuard |
+|---|---|---|
+| Setup, both of its processes | Yes | Not readable from a normal process |
+| Hub opened from the last page, both of its processes, started by `explorer.exe` | No | Off |
+
+- The owner saw no administrator warning in that Hub, as expected. In this test the last page did not pass the rights of the setup on to Hub.
+- The two Claude Desktop profiles opened from the earlier Hub stayed open. That Hub had already ended about 14 s before the setup processes were recorded, so this test does not show how the setup closes a running Hub.
+
+Not tested: a setup started from an administrator terminal, a different administrator account, and a PC with User Account Control turned off.
