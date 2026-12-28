@@ -38,7 +38,7 @@ Start Hub from the Start menu, not as administrator and not from the last page o
 - [ ] Start Hub with **Run as administrator**: the warning is visible on every page and Hub stays usable.
 - [ ] Close it and open it from the Start menu: there is no warning.
 - [ ] Run the setup with a double-click in Explorer and open Hub from its last page: record whether the warning appears. Then open a Codex profile that has the Chrome plugin: the log **Microsoft-Windows-Security-Mitigations/KernelMode** in Event Viewer has no new event 32 for `ChatGPT.exe`.
-- [ ] Run the setup with **Run as administrator** and open Hub from its last page: record whether the warning appears.
+- [ ] Run the setup with **Run as administrator** and open Hub from its last page: there is no warning, because Hub starts without administrator rights.
 
 ## Interface
 - [ ] In **New profile**, choose **Codex** and **ChatGPT desktop app**: the note under **Client** is shown in full. Choose **Codex CLI**: the space shrinks to one line.
@@ -54,6 +54,11 @@ Start Hub from the Start menu, not as administrator and not from the last page o
 ## Running client popup
 - [ ] With a desktop client running, start **Sign in**, an import and an export in turn: each lists the process names and PIDs.
 - [ ] Choose Cancel and confirm nothing is closed. Choose Yes and confirm only the listed processes close and the action continues or asks to start again.
+
+## Import after Claude Desktop has moved its data (Windows)
+Only on a PC where `%LOCALAPPDATA%\Claude-Data` holds a folder whose name starts with `claude_` and is not empty. Record the Claude Desktop version.
+- [ ] Close the original Claude Desktop and import its MCP servers and sessions into a Claude Desktop profile: they are those the original app shows now, not older ones left in `%APPDATA%\Claude`.
+- [ ] Transfer an MCP server from a profile to the original: the original app shows it after a restart. Restore the backup: the server is gone.
 
 ## Import of an empty client database
 - [ ] Close the client, import settings into a Codex profile and start it: the imported chats and memories appear after a restart.
