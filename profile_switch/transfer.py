@@ -134,11 +134,21 @@ def codex_databases(*folders):
 
 
 def claude_desktop_root(home, appdata):
+    """Data folder of the original Claude Desktop, in the order the Windows app looks for it.
+
+    The Store app moves its data to Claude-Data\\<package family>, and uses Claude-Data itself when
+    %APPDATA% is on a network share. Claude-Data can exist empty before the move, and the old folder can
+    stay behind after it, so a new folder counts once it holds the config file or the app's install id.
+    """
+    config = "claude_desktop_config.json"
     candidates = [appdata / "Claude"]
     if sys.platform == "win32":
         local = Path(os.environ.get("LOCALAPPDATA", home / "AppData" / "Local"))
+        for path in (*sorted(local.glob("Claude-Data/claude_*")), local / "Claude-Data"):
+            if any((path / name).is_file() for name in (config, "ant-did")):
+                return path
         candidates += sorted(local.glob("Packages/Claude_*/LocalCache/Roaming/Claude"))
-    return next((path for path in candidates if (path / "claude_desktop_config.json").is_file()), candidates[0])
+    return next((path for path in candidates if (path / config).is_file()), candidates[0])
 
 
 def categories(profile, folder, home=None):

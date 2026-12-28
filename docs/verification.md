@@ -662,7 +662,7 @@ Two Claude Desktop profiles opened from the installed Hub were running on 20.315
 - **Quit** ended every process of both profiles. Codex ends only at the second request, as before; the test waited 20 s before sending it, where Hub waits 8 s, so its time cannot be compared with the 13.0 s of 2026-12-23.
 - No client or Hub process that was running before a launch ended during it, and no `CODEX_*` value was left in `HKCU\Environment`.
 - After the launches the `claude` and `codex` links still belonged to the installed Hub, `chatgpt` had no default app, and the `antigravity` and `antigravity-ide` links pointed to the installed clients.
-- The manifest of the Claude package describes a move of the normal data folder to `%LOCALAPPDATA%\Claude-Data`. On this PC that folder exists and is empty, and `%APPDATA%\Claude` is still in use. **Import settings from original…** does not look in the new folder.
+- The manifest of the Claude package describes a move of the normal data folder to `%LOCALAPPDATA%\Claude-Data`. On this PC that folder exists and is empty, and `%APPDATA%\Claude` is still in use. **Import settings from original…** did not look in the new folder; fixed later that day, see "Moved data folder of Claude Desktop" below.
 
 Not tested: signing in to any client, a new Claude Desktop profile on this version, the import, sessions of the updated `agy` beyond `--version`, and the launches from the packaged EXE.
 
@@ -679,3 +679,14 @@ The owner ran the local setup built on 2026-12-26 (SHA-256 `443affaa...`) with *
 - The two Claude Desktop profiles opened from the earlier Hub stayed open. That Hub had already ended about 14 s before the setup processes were recorded, so this test does not show how the setup closes a running Hub.
 
 Not tested: a setup started from an administrator terminal, a different administrator account, and a PC with User Account Control turned off.
+
+## Moved data folder of Claude Desktop on 2026-12-28
+
+The code of the installed package (Claude Desktop Store 20.3155.2.0) was read to see where the original app keeps its data on Windows. In this order it uses `%LOCALAPPDATA%\Claude-Data\<package family>` once the data has been moved there, `%LOCALAPPDATA%\Claude-Data` when `%APPDATA%` is on a network share, `%APPDATA%\Claude`, and the copy inside the package folder. Hub knew only the last two.
+
+- **Changed.** The import from the original and the transfer to it now follow this order. A new folder counts only when it holds `claude_desktop_config.json` or the app's `ant-did` file, because `Claude-Data` can exist empty, as on this PC.
+- Eight new test cases use synthetic folders. The four that involve `Claude-Data` with data fail on the code before the change; the four for the earlier layouts pass before and after. The full suite (433 passed, 8 skipped) and ruff passed on Windows with Python 3.12.
+- On this PC, where the data has not been moved, the lookup still gives `%APPDATA%\Claude`. No file of Claude Desktop was changed.
+- A backup of a transfer to the original made before the move names the old folder, so Hub refuses to restore it after the move. This follows from the code and was not tried.
+
+Not tested: a real installation whose data has been moved, `%APPDATA%` on a network share, and the packaged EXE. The `Claude-3p` folder of third-party deployments is not searched.

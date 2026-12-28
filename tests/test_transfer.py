@@ -4,6 +4,7 @@ import json
 from threading import Event
 import sqlite3
 import tomllib
+from types import SimpleNamespace
 from unittest.mock import patch
 
 from profile_switch import transfer
@@ -428,3 +429,56 @@ def test_rebase_keeps_rows_when_removal_is_disabled(tmp_path):
     with open_database(database) as db:
         assert db.execute("SELECT COUNT(*) FROM threads").fetchone()[0] == 1
     assert transfer.rebase_threads(database, home) == (0, 1)
+
+
+MOVED = "local/Claude-Data/claude_pzs8sxrjxfjjc"
+PACKAGED = "local/Packages/Claude_pzs8sxrjxfjjc/LocalCache/Roaming/Claude"
+
+
+@pytest.fixture
+def windows_folders(tmp_path, monkeypatch):
+    """Windows lookup on every system, with both AppData folders inside tmp_path."""
+    monkeypatch.setattr(transfer, "sys", SimpleNamespace(platform="win32"))
+    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / "local"))
+    monkeypatch.setenv("APPDATA", str(tmp_path / "roaming"))
+    return tmp_path
+
+
+@pytest.mark.parametrize("files, expected", [
+    ((f"{MOVED}/claude_desktop_config.json", "roaming/Claude/claude_desktop_config.json"), MOVED),
+    ((f"{MOVED}/ant-did", "roaming/Claude/claude_desktop_config.json"), MOVED),
+    (("local/Claude-Data/claude_desktop_config.json",), "local/Claude-Data"),
+    ((f"{MOVED}/notes.txt", "roaming/Claude/claude_desktop_config.json"), "roaming/Claude"),
+    (("roaming/Claude/claude_desktop_config.json", f"{PACKAGED}/claude_desktop_config.json"), "roaming/Claude"),
+    ((f"{PACKAGED}/claude_desktop_config.json",), PACKAGED),
+    ((), "roaming/Claude"),
+], ids=["moved", "moved-without-config", "network-appdata", "not-moved-yet", "roaming", "package", "none"])
+def test_original_claude_desktop_folder_on_windows(windows_folders, files, expected):
+    (windows_folders / "local" / "Claude-Data").mkdir(parents=True)  # Claude creates it empty before it moves
+    for name in files:
+        write(windows_folders / name, "{}")
+    assert transfer.claude_desktop_root(windows_folders, windows_folders / "roaming") == windows_folders / expected
+
+
+def test_claude_desktop_transfer_uses_the_moved_folder(windows_folders):
+    folder, moved, old = (windows_folders / name for name in ("profile", MOVED, "roaming/Claude"))
+    write(moved / "claude_desktop_config.json", json.dumps({"mcpServers": {"new": {"command": "n"}}}))
+    write(old / "claude_desktop_config.json", json.dumps({"mcpServers": {"old": {"command": "o"}}}))
+    write(moved / "claude-code-sessions" / "s.json", "{}")
+    selected = [c for key in ("desktop-mcp", "desktop-history")
+                for c in pick(windows_folders, folder, "claude", "desktop", key)]
+    transfer.transfer(selected, transfer.IMPORT, windows_folders / "backups")
+    imported = folder / "claude-desktop"
+    assert json.loads((imported / "claude_desktop_config.json").read_text(encoding="utf-8"))["mcpServers"] == {
+        "new": {"command": "n"}}
+    assert (imported / "claude-code-sessions" / "s.json").is_file()
+
+    write(imported / "claude_desktop_config.json", json.dumps({"mcpServers": {"mine": {"command": "m"}}}))
+    before = (old / "claude_desktop_config.json").read_text(encoding="utf-8")
+    report = transfer.transfer(pick(windows_folders, folder, "claude", "desktop", "desktop-mcp"),
+                               transfer.EXPORT, windows_folders / "backups")
+    assert set(json.loads((moved / "claude_desktop_config.json").read_text(encoding="utf-8"))["mcpServers"]) == {
+        "new", "mine"}
+    assert (old / "claude_desktop_config.json").read_text(encoding="utf-8") == before
+    transfer.restore(report.backup, scope(windows_folders, folder, "claude", "desktop"))
+    assert set(json.loads((moved / "claude_desktop_config.json").read_text(encoding="utf-8"))["mcpServers"]) == {"new"}
