@@ -60,6 +60,15 @@ Only on a PC where `%LOCALAPPDATA%\Claude-Data` holds a folder whose name starts
 - [ ] Close the original Claude Desktop and import its MCP servers and sessions into a Claude Desktop profile: they are those the original app shows now, not older ones left in `%APPDATA%\Claude`.
 - [ ] Transfer an MCP server from a profile to the original: the original app shows it after a restart. Restore the backup: the server is gone.
 
+## Developer profiles and third-party inference (Claude Desktop)
+Record the Claude Desktop version. Third-party inference (developer mode) is shared by the whole operating-system user, so these checks need a real account and a local proxy or another provider.
+- [ ] In a Claude Desktop profile, enable third-party inference with a local proxy: the app writes `deploymentMode: 3p` to the shared config (`%LOCALAPPDATA%\Claude-3p\claude_desktop_config.json` on Windows) and every Claude Desktop window, of any profile, opens on that one instance and account.
+- [ ] In **New profile** choose **Claude Code** and **Claude Desktop**: the **Developer (third-party inference)** checkbox and its note appear; choose **Claude Code CLI**: they disappear. On a low window the form scrolls and **Save profile** stays reachable.
+- [ ] Mark a Claude Desktop profile developer and save: it shows the **Developer** badge and the `· developer` marker in the list. With third-party inference on, open it: it starts.
+- [ ] With third-party inference on, open and **Sign in** an unmarked Claude Desktop profile: both are refused with the explanation that the mode is account-wide.
+- [ ] Turn off third-party inference in Claude Desktop settings and quit it: the unmarked Claude Desktop profiles open again, each on its own data folder and account.
+- [ ] macOS and Linux: confirm the shared config location (`~/Library/Application Support/Claude-3p`, `$XDG_CONFIG_HOME/Claude-3p` or `~/.config/Claude-3p`) and the same block; these paths are not yet verified.
+
 ## Import of an empty client database
 - [ ] Close the client, import settings into a Codex profile and start it: the imported chats and memories appear after a restart.
 - [ ] Keep the client open on its database and import: Hub asks to close the client instead of replacing the file.
