@@ -820,6 +820,17 @@ Suites: Windows (Python 3.12.10) 482 passed, 9 skipped; Ubuntu 24.04 in WSL 478 
 
 Provider versions were unchanged: Claude Desktop 20.12914.0.0, Codex desktop 26.1218.14179.0 with PrimaryRuntime 26.1221.1159.0, Antigravity App 2.43.1 and IDE 2.10.0, `claude` 2.1.356 and `agy` 1.6.7. `gemini` and `qwen` were not found on `PATH`, and `copilot` was only the VS Code launcher without the CLI.
 
+## Build 145 on 2027-01-02
+
+Build and install on this PC: `build-installer.ps1` built `ai-profile-hub-0.1.1-build145-windows-x64-setup.exe` (SHA-256 `5B12DD91618F291DD43F56F897903F25614A2C0E10FF517BDAFBC6CE92CA24AE`) from commit `f626cc0`, not dirty; EXE 24,394,240 bytes, SHA-256 `2A409E0CC972EDEFE800D9EEAF3DF6186528C59F0DD26B58CF25D3474DF555E2`. It contains the audit fixes. The build printed the known `dumpbin`, `qpdf.dll` and Nuitka 4.4.4 warnings. `scripts/smoke_package.py` passed (evidence `dist/package-smoke/b8f905bdc8464e36bb5a319f323b538c/`).
+
+- The first silent per-user install ran while Hub was open. The setup could not close it ("Some applications could not be shut down"), rolled back and ended with exit code 5; the installed EXE was unchanged. The cause was not looked into. Hub's window was idle, without a draft or a running operation.
+- After a normal close of the Hub window the same install ended with exit code 0. The installed EXE matched, the registered version was 0.1.1.145, and the 21 Claude and Codex processes that were open kept running.
+- Hub was opened again through `explorer.exe`. UI Automation read `0.1.1 (build 145, f626cc0)`, and the log shows that it receives the `claude` and `codex` links. Both belong to Hub in Windows; `chatgpt` has no default app.
+- The registry read from a shell inside the packaged Claude Desktop showed no Codex entry, because the package has its own view of `HKCU`. Read through WMI (`StdRegProv`), which runs outside the package, the entry was there.
+
+No client was opened from this build and no link was sent.
+
 ## Open checks on 2027-01-02
 
 - Claude Desktop: the switch of the third-party mode in the running app, a real package with the second Store identity, and the import after the app has moved its data.
