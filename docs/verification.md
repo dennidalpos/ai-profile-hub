@@ -809,3 +809,14 @@ The form error is the only message heard twice. It was left as it is and recorde
 Suite on Windows (Python 3.12.10): 469 passed, 8 skipped; ruff clean. CI of the earlier pushes: Test and build passed for `d9aeade` ([53208223863](https://github.com/dennidalpos/ai-profile-hub/actions/runs/53208223863)) and `0fccb86` ([53208930326](https://github.com/dennidalpos/ai-profile-hub/actions/runs/53208930326)). For `e56cb41` CodeQL passed and Test and build [53209399952](https://github.com/dennidalpos/ai-profile-hub/actions/runs/53209399952) was still running when read.
 
 Build and install on this PC: `build-installer.ps1` built `ai-profile-hub-0.1.1-build141-windows-x64-setup.exe` (SHA-256 `8B416FCD0B5F5916CD05F5BAA9B985E799F525237F09AC995A6F92DFF2A554A8`) from commit `e56cb41`, not dirty; EXE 24,391,680 bytes, SHA-256 `872FC1A9D7A78334717174AA017EB5BFFD244B6F0C4796FF47C7F6BC990E304C`. The older build 136 installer was removed from `setups/installers/`. The build printed the known warnings: `dumpbin`, `qpdf.dll`, Nuitka 4.4.4 and the notices reviewed for Python 3.13.17. `scripts/smoke_package.py` passed (evidence `dist/package-smoke/60179a055b7f49389bc38ecfe3aceb98/`). After a silent per-user install the installed EXE matched, the registered version was 0.1.1.141, UI Automation read `0.1.1 (build 141, e56cb41)`, and Hub closed normally. No client was opened from this build.
+
+## Open checks at the end of 2027-01-01
+
+- Claude Desktop: the switch of the third-party mode in the running app, a real package with the second Store identity, and the import after the app has moved its data.
+- Screen reader: NVDA after the change to the form error, the whole path in Details, a person listening, Narrator, the installed EXE, and VoiceOver on macOS.
+- Accounts and browser: the sign-in returns of Google, of a connector and of Antigravity, and the removal of a Codex profile while Chrome runs its extension.
+- The macOS and Linux locations of the shared `Claude-3p` folder, documented by Anthropic and not tried.
+- The Ubuntu suite in WSL was last run at `560696f`; later commits rely on the Ubuntu jobs of Test and build.
+- Test and build of `e56cb41` ([53209399952](https://github.com/dennidalpos/ai-profile-hub/actions/runs/53209399952)) and `97da9bb` ([53209713264](https://github.com/dennidalpos/ai-profile-hub/actions/runs/53209713264)) was still running when last read; CodeQL passed for both.
+
+The steps are in the [manual checklist](manual-qualification-checklist.md).

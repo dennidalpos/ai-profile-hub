@@ -47,7 +47,7 @@ Start Hub from the Start menu, not as administrator and not from the last page o
 - [ ] Open **More** on a web, a terminal and a desktop profile: only the actions that apply are listed, and **Remove profile…** is last.
 - [ ] Reduce the window until **Details** appears, open it and choose **Open profile** there.
 - [ ] On a low or scaled screen, choose **More**, **Import settings from original…**: the whole warning can be read, scrolling if needed, and **I understand** and the buttons stay visible.
-- [ ] With a screen reader, check the list, the **More** menu and the errors of the profile form.
+- [ ] With a screen reader, check the list, the **More** menu and the errors of the profile form. Save without a name twice: each time the error is read once.
 - [ ] With a screen reader, save a profile, search for a name that does not exist and copy a path in Details: each outcome is spoken once, and the path is read in full.
 - [ ] The version at the right of the status bar matches the installed build (**Settings → Apps** shows `VERSION.N`), and a screen reader reads the version string, not a generic label.
 - [ ] Repeat on macOS and Linux: no text is cut off and the check boxes are visible. On Linux use a full desktop with the xcb plugin (`libxcb-cursor0`), not only WSL.
@@ -56,6 +56,10 @@ Start Hub from the Start menu, not as administrator and not from the last page o
 ## Running client popup
 - [ ] With a desktop client running, start **Sign in**, an import and an export in turn: each lists the process names and PIDs.
 - [ ] Choose Cancel and confirm nothing is closed. Choose Yes and confirm only the listed processes close and the action continues or asks to start again.
+
+## Second Store identity of Claude Desktop (Windows)
+Only on a PC where `Get-AppxPackage AnthropicPBC.Claude` finds a package. Record its version.
+- [ ] Hub detects Claude Desktop, a profile opens with its own data folder, and the import reads the data of the original app.
 
 ## Import after Claude Desktop has moved its data (Windows)
 Only on a PC where `%LOCALAPPDATA%\Claude-Data` holds a folder whose name starts with `claude_` and is not empty. Record the Claude Desktop version.
