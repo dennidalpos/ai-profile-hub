@@ -49,6 +49,7 @@ Start Hub from the Start menu, not as administrator and not from the last page o
 - [ ] On a low or scaled screen, choose **More**, **Import settings from original…**: the whole warning can be read, scrolling if needed, and **I understand** and the buttons stay visible.
 - [ ] With a screen reader, check the list, the **More** menu and the errors of the profile form.
 - [ ] With a screen reader, save a profile, search for a name that does not exist and copy a path in Details: each outcome is spoken once, and the path is read in full.
+- [ ] The version at the right of the status bar matches the installed build (**Settings → Apps** shows `VERSION.N`), and a screen reader reads the version string, not a generic label.
 - [ ] Repeat on macOS and Linux: no text is cut off and the check boxes are visible.
 
 ## Running client popup
