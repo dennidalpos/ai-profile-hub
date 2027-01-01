@@ -806,17 +806,26 @@ The form error is the only message heard twice. It was left as it is and recorde
 
 **Changed.** After a failed save the profile form announces the error only when the field at fault already has the focus or there is no such field. Otherwise moving the focus to the field is enough: NVDA read its description, which is the message, in the check above, and the announcement repeated it. A new test covers the three cases and fails on the earlier code. NVDA was not run again after the change.
 
-Suite on Windows (Python 3.12.10): 469 passed, 8 skipped; ruff clean. CI of the earlier pushes: Test and build passed for `d9aeade` ([53208223863](https://github.com/dennidalpos/ai-profile-hub/actions/runs/53208223863)) and `0fccb86` ([53208930326](https://github.com/dennidalpos/ai-profile-hub/actions/runs/53208930326)). For `e56cb41` CodeQL passed and Test and build [53209399952](https://github.com/dennidalpos/ai-profile-hub/actions/runs/53209399952) was still running when read.
+Suite on Windows (Python 3.12.10): 469 passed, 8 skipped; ruff clean. CI of the earlier pushes: Test and build passed for `d9aeade` ([53208223863](https://github.com/dennidalpos/ai-profile-hub/actions/runs/53208223863)) and `0fccb86` ([53208930326](https://github.com/dennidalpos/ai-profile-hub/actions/runs/53208930326)). For `e56cb41` CodeQL and Test and build ([53209399952](https://github.com/dennidalpos/ai-profile-hub/actions/runs/53209399952)) passed, read on 2027-01-02.
 
 Build and install on this PC: `build-installer.ps1` built `ai-profile-hub-0.1.1-build141-windows-x64-setup.exe` (SHA-256 `8B416FCD0B5F5916CD05F5BAA9B985E799F525237F09AC995A6F92DFF2A554A8`) from commit `e56cb41`, not dirty; EXE 24,391,680 bytes, SHA-256 `872FC1A9D7A78334717174AA017EB5BFFD244B6F0C4796FF47C7F6BC990E304C`. The older build 136 installer was removed from `setups/installers/`. The build printed the known warnings: `dumpbin`, `qpdf.dll`, Nuitka 4.4.4 and the notices reviewed for Python 3.13.17. `scripts/smoke_package.py` passed (evidence `dist/package-smoke/60179a055b7f49389bc38ecfe3aceb98/`). After a silent per-user install the installed EXE matched, the registered version was 0.1.1.141, UI Automation read `0.1.1 (build 141, e56cb41)`, and Hub closed normally. No client was opened from this build.
 
-## Open checks at the end of 2027-01-01
+## Code audit on 2027-01-02
+
+**Changed.** Commit `85f5efe` fixes eleven defects found by reading the code; the "Fixed" list in the [changelog](../CHANGELOG.md) describes them. Each has a regression test except the release-candidate workflow, which now fetches the whole history for the build number.
+
+**Checked with synthetic data only.** The failures of the Codex link fallback, the `config.toml` merge, unexpected `projects` data, the restore of a database in use, the newer schema number and the embedded Claude Code programs were reproduced on the earlier code. On this PC the process list also held six `claude.exe` processes of the Claude Code that Claude Desktop carries in the profile folders, which the earlier code took for the desktop app. No client was opened and no link was sent.
+
+Suites: Windows (Python 3.12.10) 482 passed, 9 skipped; Ubuntu 24.04 in WSL 478 passed, 13 skipped; ruff clean. CI: CodeQL and Test and build passed for `97da9bb` ([53209713264](https://github.com/dennidalpos/ai-profile-hub/actions/runs/53209713264)), `1cfb0c6` ([53209973402](https://github.com/dennidalpos/ai-profile-hub/actions/runs/53209973402)) and `85f5efe` ([53215426973](https://github.com/dennidalpos/ai-profile-hub/actions/runs/53215426973)), all seven jobs for the last one. No package was built: the installed Hub is still build 141, without these fixes.
+
+Provider versions were unchanged: Claude Desktop 20.12914.0.0, Codex desktop 26.1218.14179.0 with PrimaryRuntime 26.1221.1159.0, Antigravity App 2.43.1 and IDE 2.10.0, `claude` 2.1.356 and `agy` 1.6.7. `gemini` and `qwen` were not found on `PATH`, and `copilot` was only the VS Code launcher without the CLI.
+
+## Open checks on 2027-01-02
 
 - Claude Desktop: the switch of the third-party mode in the running app, a real package with the second Store identity, and the import after the app has moved its data.
 - Screen reader: NVDA after the change to the form error, the whole path in Details, a person listening, Narrator, the installed EXE, and VoiceOver on macOS.
 - Accounts and browser: the sign-in returns of Google, of a connector and of Antigravity, and the removal of a Codex profile while Chrome runs its extension.
 - The macOS and Linux locations of the shared `Claude-3p` folder, documented by Anthropic and not tried.
-- The Ubuntu suite in WSL was last run at `560696f`; later commits rely on the Ubuntu jobs of Test and build.
-- Test and build of `e56cb41` ([53209399952](https://github.com/dennidalpos/ai-profile-hub/actions/runs/53209399952)) and `97da9bb` ([53209713264](https://github.com/dennidalpos/ai-profile-hub/actions/runs/53209713264)) was still running when last read; CodeQL passed for both.
+- From the code audit above: a real `codex://` link handed to the original Store app, and a run of the release-candidate workflow.
 
 The steps are in the [manual checklist](manual-qualification-checklist.md).
