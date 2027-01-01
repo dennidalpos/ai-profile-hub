@@ -184,13 +184,13 @@ class ProfileModel(QAbstractTableModel):
         if role == Qt.ItemDataRole.UserRole:
             return profile
         target = TARGETS[profile.service][profile.mode]
-        developer = " · developer" if profile.developer else ""
+        markers = (" · developer" if profile.developer else "") + (" · DevTools" if profile.devtools else "")
         if role == Qt.ItemDataRole.DisplayRole:
             running = "Running" if profile.id in self.running else ""
-            return (profile.name, SERVICES[profile.service], target.label + developer, running)[index.column()]
+            return (profile.name, SERVICES[profile.service], target.label + markers, running)[index.column()]
         if role == Qt.ItemDataRole.ToolTipRole:
             running = "Running now" if profile.id in self.running else ""
-            return (profile.name, SERVICES[profile.service], target.display + developer, running)[index.column()]
+            return (profile.name, SERVICES[profile.service], target.display + markers, running)[index.column()]
         return None
 
     def headerData(self, section, orientation, role=Qt.ItemDataRole.DisplayRole):

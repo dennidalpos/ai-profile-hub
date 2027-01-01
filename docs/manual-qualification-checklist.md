@@ -70,6 +70,13 @@ Record the Claude Desktop version. Third-party inference (developer mode) is sha
 - [ ] Turn off third-party inference in Claude Desktop settings and quit it: the unmarked Claude Desktop profiles open again, each on its own data folder and account.
 - [ ] macOS and Linux: confirm the shared config location (`~/Library/Application Support/Claude-3p`, `$XDG_CONFIG_HOME/Claude-3p` or `~/.config/Claude-3p`) and the same block; these paths are not yet verified.
 
+## Developer tools (DevTools) per profile (Claude Desktop)
+Record the Claude Desktop version. These checks need third-party inference OFF: while it is on, every window reads the shared `Claude-3p` folder instead of the profile's.
+- [ ] In **New profile** choose **Claude Code** and **Claude Desktop**: the **Developer tools (DevTools)** checkbox and its note appear; choose **Claude Code CLI**: they disappear.
+- [ ] Turn the choice on and save: the profile shows the **DevTools** badge and the `· DevTools` marker in the list. Open it: `developer_settings.json` in the profile's `claude-desktop` folder holds `allowDevTools: true` and the app's developer tools open.
+- [ ] Turn the choice off, save and reopen the profile: the file holds `allowDevTools: false` and the developer tools no longer open. Other keys of the file are kept.
+- [ ] Change the choice inside a running app: Hub applies the profile's choice again at the next open.
+
 ## Import of an empty client database
 - [ ] Close the client, import settings into a Codex profile and start it: the imported chats and memories appear after a restart.
 - [ ] Keep the client open on its database and import: Hub asks to close the client instead of replacing the file.

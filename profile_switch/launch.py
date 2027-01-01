@@ -357,6 +357,8 @@ def local_command(store, profile, login=False):
     if target.kind == "desktop":
         data = folder / ("claude-desktop" if profile.service == "claude" else "desktop")
         args = [f"--user-data-dir={private_directory(data)}"]
+        if profile.service == "claude":
+            write_claude_devtools(data, profile.devtools)
         if profile.service == "claude" and sys.platform == "darwin":
             env["CLAUDE_USER_DATA_DIR"] = str(data)
         elif profile.service == "chatgpt":
@@ -404,6 +406,18 @@ def claude_third_party_active(config=None):
     except (OSError, ValueError):
         return False
     return isinstance(saved, dict) and saved.get("deploymentMode") == "3p"
+
+
+def write_claude_devtools(data, enabled):
+    """Claude Desktop reads allowDevTools from developer_settings.json in its data folder at startup."""
+    path = data / "developer_settings.json"
+    try:
+        saved = json.loads(path.read_text(encoding="utf-8-sig"))
+    except (OSError, ValueError):
+        saved = {}
+    settings = saved if isinstance(saved, dict) else {}
+    settings["allowDevTools"] = bool(enabled)
+    path.write_text(json.dumps(settings, indent=2) + "\n", encoding="utf-8")
 
 
 def cli_executables(profile):

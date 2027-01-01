@@ -73,6 +73,14 @@ class ProfileEditor(QWidget):
                                     "profiles cannot open until the mode is off.")
         layout.addWidget(self.developer_hint)
         self.developer.setAccessibleDescription(self.developer_hint.text())
+        self.devtools = QCheckBox("Developer tools (DevTools)")
+        self.devtools.setAccessibleName("Developer tools (DevTools)")
+        layout.addWidget(self.devtools)
+        self.devtools_hint = NoteLabel()
+        self.devtools_hint.setText("Turns the developer tools of Claude Desktop on or off for this profile. Hub applies "
+                                   "the choice when the profile opens; quit and reopen the app to see the change.")
+        layout.addWidget(self.devtools_hint)
+        self.devtools.setAccessibleDescription(self.devtools_hint.text())
         self.advanced = QCheckBox("Advanced settings")
         layout.addWidget(self.advanced)
         self.local = QWidget()
@@ -125,12 +133,14 @@ class ProfileEditor(QWidget):
             self.target.setEnabled(False)
         self.advanced.setChecked(bool(profile and (profile.executable or profile.workdir)))
         self.developer.setChecked(bool(profile and profile.developer))
+        self.devtools.setChecked(bool(profile and profile.devtools))
         self.update_target()
         self.mark_saved()
 
     def values(self):
         return (self.product.currentData(), self.target.currentData(), self.name.text().strip(),
-                self.binary.text().strip(), self.workdir.text().strip(), self.developer.isChecked())
+                self.binary.text().strip(), self.workdir.text().strip(), self.developer.isChecked(),
+                self.devtools.isChecked())
 
     def mark_saved(self):
         self.baseline = self.values()
@@ -168,12 +178,14 @@ class ProfileEditor(QWidget):
             return
         target = TARGETS[self.product.currentData()][mode]
         developer_target = (self.product.currentData(), mode) == ("claude", "desktop")
-        if not developer_target and self.developer.isChecked():
-            self.developer.blockSignals(True)
-            self.developer.setChecked(False)
-            self.developer.blockSignals(False)
-        self.developer.setVisible(developer_target)
+        for box in (self.developer, self.devtools):
+            if not developer_target and box.isChecked():
+                box.blockSignals(True)
+                box.setChecked(False)
+                box.blockSignals(False)
+            box.setVisible(developer_target)
         self.developer_hint.setVisible(developer_target)
+        self.devtools_hint.setVisible(developer_target)
         self.advanced.setVisible(target.kind != "web")
         self.local.setVisible(target.kind != "web" and self.advanced.isChecked())
         self.hint.setText("Opens in its own Chrome or Chromium session. Sign in on the website." if target.kind == "web" else
@@ -209,7 +221,8 @@ class ProfileEditor(QWidget):
                         return None, str(error), field
             try:
                 identifier = self.launcher.store.save(service, name, mode, executable=binary, workdir=workdir,
-                                                      developer=self.developer.isChecked(), previous=self.profile)
+                                                      developer=self.developer.isChecked(),
+                                                      devtools=self.devtools.isChecked(), previous=self.profile)
                 return identifier, None, None
             except ERRORS as error:
                 return None, str(error), None

@@ -194,6 +194,69 @@ class HubTests(unittest.TestCase):
         self.store.save("claude", profile.name, "desktop", developer=False, previous=profile)
         self.assertFalse(self.store.profile(profile.id).developer)
 
+    def test_upgrade_adds_the_devtools_flag_to_older_profiles(self):
+        old = self.root / "v4"
+        old.mkdir()
+        identifier = "e" * 32
+        with open_database(old / "profiles.sqlite3") as db:
+            db.executescript("""
+                CREATE TABLE profiles (id TEXT PRIMARY KEY, service TEXT NOT NULL, name TEXT NOT NULL,
+                    name_key TEXT NOT NULL, mode TEXT NOT NULL, executable TEXT NOT NULL DEFAULT '',
+                    workdir TEXT NOT NULL DEFAULT '', developer INTEGER NOT NULL DEFAULT 0,
+                    UNIQUE (service, mode, name_key));
+                PRAGMA user_version = 4;
+            """)
+            db.execute("INSERT INTO profiles VALUES (?, 'claude', 'Work', 'work', 'desktop', '', '', 1)", (identifier,))
+        db.close()
+        migrated = store.Store(old)
+        profile = migrated.profile(identifier)
+        self.assertTrue(profile.developer)
+        self.assertFalse(profile.devtools)
+        with open_database(old / "profiles.sqlite3") as db:
+            self.assertEqual(db.execute("PRAGMA user_version").fetchone()[0], store.SCHEMA_VERSION)
+        db.close()
+
+    def test_devtools_flag_round_trips_and_is_limited_to_claude_desktop(self):
+        profile = self.add("claude", "desktop", devtools=True)
+        self.assertTrue(profile.devtools)
+        self.assertFalse(self.add("claude", "desktop", "Plain").devtools)
+        for service, mode in (("claude", "cli"), ("chatgpt", "desktop")):
+            with self.assertRaisesRegex(ValueError, "Only a Claude Desktop profile"):
+                self.store.save(service, "Marked", mode, devtools=True)
+        self.store.save("claude", profile.name, "desktop", devtools=False, previous=profile)
+        self.assertFalse(self.store.profile(profile.id).devtools)
+
+    def test_open_writes_the_devtools_setting_of_claude_desktop(self):
+        enabled = self.add("claude", "desktop", "On", devtools=True)
+        disabled = self.add("claude", "desktop", "Off")
+        codex = self.add("chatgpt", "desktop", "Codex")
+        data = self.store.directory(enabled) / "claude-desktop"
+        data.mkdir(parents=True)
+        (data / "developer_settings.json").write_text(json.dumps({"other": 1, "allowDevTools": False}), encoding="utf-8")
+        with (patch.object(launch, "find_binary", return_value=self.client),
+              patch.object(launch, "start_claude_desktop"),
+              patch.object(launch, "start_chatgpt_desktop")):
+            launch.open_profile(self.store, enabled)
+            launch.open_profile(self.store, disabled)
+            launch.open_profile(self.store, codex)
+        saved = json.loads((data / "developer_settings.json").read_text(encoding="utf-8"))
+        self.assertEqual(saved, {"other": 1, "allowDevTools": True})
+        off = self.store.directory(disabled) / "claude-desktop" / "developer_settings.json"
+        self.assertEqual(json.loads(off.read_text(encoding="utf-8")), {"allowDevTools": False})
+        self.assertFalse((self.store.directory(codex) / "desktop" / "developer_settings.json").exists())
+
+    def test_devtools_setting_replaces_a_corrupt_file_and_keeps_other_keys(self):
+        data = self.root / "claude-desktop"
+        data.mkdir()
+        path = data / "developer_settings.json"
+        for text in ("not json", json.dumps(["allowDevTools"])):
+            path.write_text(text, encoding="utf-8")
+            launch.write_claude_devtools(data, True)
+            self.assertEqual(json.loads(path.read_text(encoding="utf-8")), {"allowDevTools": True})
+        path.write_text(json.dumps({"other": 1}), encoding="utf-8-sig")
+        launch.write_claude_devtools(data, False)
+        self.assertEqual(json.loads(path.read_text(encoding="utf-8")), {"other": 1, "allowDevTools": False})
+
     def test_third_party_detection_reads_the_shared_config(self):
         config = self.root / "config.json"
         self.assertFalse(launch.claude_third_party_active(config))

@@ -195,6 +195,43 @@ def test_developer_flag_edits_badge_and_table_marker(window, qtbot):
     assert not window.selected().developer
 
 
+def test_devtools_flag_edits_badge_and_table_marker(window, qtbot):
+    window.new_profile()
+    editor = window.editor
+    editor.target.setCurrentIndex(editor.target.findData("desktop"))
+    assert editor.devtools.isVisible() and editor.devtools_hint.isVisible()
+    assert not editor.devtools.isChecked()
+    editor.devtools.setChecked(True)
+    editor.name.setText("DevTools on")
+    editor.save_button.click()
+    qtbot.waitUntil(lambda: not window.busy)
+    profile = window.selected()
+    assert profile.devtools
+    assert not window.detail_devtools.isHidden()
+    row = window.model.profiles.index(profile)
+    assert "· DevTools" in window.model.data(window.model.index(row, 2))
+
+    window.edit_profile()
+    editor = window.editor
+    assert editor.devtools.isChecked()
+    editor.devtools.setChecked(False)
+    editor.save_button.click()
+    qtbot.waitUntil(lambda: not window.busy)
+    assert not window.selected().devtools
+    assert window.detail_devtools.isHidden()
+
+    window.new_profile()
+    editor = window.editor
+    editor.target.setCurrentIndex(editor.target.findData("desktop"))
+    editor.devtools.setChecked(True)
+    editor.target.setCurrentIndex(editor.target.findData("cli"))
+    assert not editor.devtools.isVisible() and not editor.devtools.isChecked()
+    editor.name.setText("Terminal")
+    editor.save_button.click()
+    qtbot.waitUntil(lambda: not window.busy)
+    assert not window.selected().devtools
+
+
 def test_validation_failure_keeps_form_values(window, qtbot):
     window.new_profile()
     editor = window.editor
