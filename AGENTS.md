@@ -12,7 +12,7 @@ Hub launches, isolates and reads the data of third-party clients, so a provider 
 - Report each change as: client, old and new version, what changed, whether Hub is affected and the evidence. Record confirmed breaking changes as a SecondBrain task and a durable decision, update the tests and the version notes in `docs/verification.md` when behavior changes, and say plainly which clients were not checked.
 
 <!-- secondbrain:begin -->
-<!-- secondbrain:directive-version: v1-cf291042045a094d -->
+<!-- secondbrain:directive-version: v1-1a9bf2a62ec06c63 -->
 ## SecondBrain
 
 The private context, decisions and tasks for linked repositories live in SecondBrain, outside their checkouts. Apply the repository workflow below when working in a linked checkout.
@@ -26,6 +26,7 @@ The private context, decisions and tasks for linked repositories live in SecondB
 - When more than one reasonable scenario exists, interview the user before acting, using the client's structured question tool (function calling or tool use, such as AskUserQuestion). Offer two or three concrete options with their trade-offs and a recommendation. Never choose silently.
 - After the initial request, resolve the scope, acceptance and actions that require permission before starting or claiming a task. Keep the interview open until the user answers every outstanding question. Ask only for answers or authorizations that are still missing. Save the confirmed handoff with `sb task prepare` or MCP `prepare_task` before execution.
 - Do not drift from the stated intent on your own initiative. Before adding scope, changing approach or touching files or systems the request did not name, stop, ask and propose alternatives.
+- Before adding or updating a dependency, framework or runtime, check that it is still maintained and prefer an active LTS release over an end-of-life or unmaintained one; check the project's own release or support policy, not memory. When the checkout already relies on an obsolete library, runtime or framework, propose a modern, supported alternative with its trade-offs even when the request did not ask for it, and let the user decide before changing the stack. Record it with `sb finding add` when it does not block the current task.
 - Collect authorizations before a task starts, not during it, so unattended work is not interrupted: push or commit, network or installs, deleting or overwriting data, spending money, secrets or accounts, external services. Ask once, up front, and record the answer in the task handoff (`sb task prepare`) or in the chat.
 - Without a structured question tool, ask in plain text with numbered options and wait. In an unattended run with nobody to answer, do not guess: mark the task `--needs-user` and record what is missing.
 - Record durable decisions with `sb decide "..."` and keep the current state with `sb context --set`.
