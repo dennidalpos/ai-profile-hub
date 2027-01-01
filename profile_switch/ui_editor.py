@@ -4,8 +4,8 @@ from pathlib import Path
 
 
 from PySide6.QtCore import Qt
-from PySide6.QtWidgets import (QCheckBox, QComboBox, QFileDialog, QFormLayout,
-    QHBoxLayout, QLineEdit, QVBoxLayout, QWidget)
+from PySide6.QtWidgets import (QCheckBox, QComboBox, QFileDialog, QFormLayout, QFrame,
+    QHBoxLayout, QLineEdit, QScrollArea, QVBoxLayout, QWidget)
 
 from .app import ERRORS
 from .catalog import SERVICES, TARGETS
@@ -22,7 +22,16 @@ class ProfileEditor(QWidget):
     def __init__(self, launcher, profile):
         super().__init__()
         self.launcher, self.profile = launcher, profile
-        layout = QVBoxLayout(self)
+        outer = QVBoxLayout(self)
+        outer.setContentsMargins(0, 0, 0, 0)
+        scroll = QScrollArea()
+        scroll.setWidgetResizable(True)
+        scroll.setFrameShape(QFrame.Shape.NoFrame)
+        scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        content = QWidget()
+        outer.addWidget(scroll)
+        scroll.setWidget(content)
+        layout = QVBoxLayout(content)
         layout.setContentsMargins(32, 28, 32, 24)
         layout.setSpacing(16)
         layout.addWidget(label("Edit profile" if profile else "New profile", heading=True))
@@ -55,6 +64,15 @@ class ProfileEditor(QWidget):
         form.addRow("Client", client)
         form.addRow("Name", self.name)
         layout.addLayout(form)
+        self.developer = QCheckBox("Developer (third-party inference)")
+        self.developer.setAccessibleName("Developer (third-party inference)")
+        layout.addWidget(self.developer)
+        self.developer_hint = NoteLabel()
+        self.developer_hint.setText("For a local proxy or another provider. In this mode Claude Desktop uses one "
+                                    "shared instance and one account for the whole OS user, so other Claude Desktop "
+                                    "profiles cannot open until the mode is off.")
+        layout.addWidget(self.developer_hint)
+        self.developer.setAccessibleDescription(self.developer_hint.text())
         self.advanced = QCheckBox("Advanced settings")
         layout.addWidget(self.advanced)
         self.local = QWidget()
@@ -106,12 +124,13 @@ class ProfileEditor(QWidget):
             self.product.setEnabled(False)
             self.target.setEnabled(False)
         self.advanced.setChecked(bool(profile and (profile.executable or profile.workdir)))
+        self.developer.setChecked(bool(profile and profile.developer))
         self.update_target()
         self.mark_saved()
 
     def values(self):
         return (self.product.currentData(), self.target.currentData(), self.name.text().strip(),
-                self.binary.text().strip(), self.workdir.text().strip())
+                self.binary.text().strip(), self.workdir.text().strip(), self.developer.isChecked())
 
     def mark_saved(self):
         self.baseline = self.values()
@@ -148,6 +167,13 @@ class ProfileEditor(QWidget):
         if mode is None:
             return
         target = TARGETS[self.product.currentData()][mode]
+        developer_target = (self.product.currentData(), mode) == ("claude", "desktop")
+        if not developer_target and self.developer.isChecked():
+            self.developer.blockSignals(True)
+            self.developer.setChecked(False)
+            self.developer.blockSignals(False)
+        self.developer.setVisible(developer_target)
+        self.developer_hint.setVisible(developer_target)
         self.advanced.setVisible(target.kind != "web")
         self.local.setVisible(target.kind != "web" and self.advanced.isChecked())
         self.hint.setText("Opens in its own Chrome or Chromium session. Sign in on the website." if target.kind == "web" else
@@ -182,7 +208,8 @@ class ProfileEditor(QWidget):
                     except ERRORS as error:
                         return None, str(error), field
             try:
-                identifier = self.launcher.store.save(service, name, mode, executable=binary, workdir=workdir, previous=self.profile)
+                identifier = self.launcher.store.save(service, name, mode, executable=binary, workdir=workdir,
+                                                      developer=self.developer.isChecked(), previous=self.profile)
                 return identifier, None, None
             except ERRORS as error:
                 return None, str(error), None

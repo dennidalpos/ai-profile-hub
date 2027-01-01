@@ -28,6 +28,18 @@ def test_windows_claude_desktop_sign_in_shows_the_email_code_flow(tmp_path):
     launch_profile.assert_any_call(service.store, profile, True)
 
 
+def test_third_party_refusal_names_the_two_ways_out(tmp_path):
+    service = ProfileService(Store(tmp_path / 'hub'))
+    profile = Profile('synthetic', 'claude', 'Work', 'desktop')
+    refusal = launch.ThirdPartyModeError('one shared instance serves the whole account')
+    with patch.object(services, 'open_profile', side_effect=refusal):
+        result, = service.launch([profile])
+    assert not result.succeeded
+    assert 'shared instance' in result.message
+    assert 'mark it as developer' in result.recovery
+    assert 'third-party inference' in result.recovery
+
+
 def test_transfer_with_a_desktop_client_running_raises_before_copying(tmp_path):
     service = ProfileService(Store(tmp_path / 'hub'))
     profile = Profile('synthetic', 'claude', 'Work', 'desktop')

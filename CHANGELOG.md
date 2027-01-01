@@ -3,6 +3,7 @@
 ## Unreleased
 
 ### Changed
+- The profile editor scrolls when the window is too low for all its fields.
 - The window has one highlighted action at a time: **Open profile**, or **New profile** while the list is empty. **Remove** moved from the profile details to the end of the **More** menu, which now lists only what the selected profile can do.
 - Profile details: the client is shown under the name, the **Managed** badge (present on every profile) is gone, and the compact Details page has its own **Open profile** button.
 - The profile form puts the client note under the client field, lines up all fields and keeps **Save profile** next to them. Settings are grouped by spacing.
@@ -16,6 +17,7 @@
 - REFERENCE.md explains that the ChatGPT browser extension is shared by all Codex profiles of a Windows user, and what to do if it stops connecting after a profile is removed.
 
 ### Added
+- Claude Desktop profiles can be marked **Developer (third-party inference)** in the profile editor, for a local proxy or another provider. Claude Desktop's third-party inference mode is shared by the whole operating-system user: one instance, one account and one data folder (`%LOCALAPPDATA%\Claude-3p` on Windows), whatever profile folder Hub passes. While the mode is on, Hub opens the marked profiles and refuses the other Claude Desktop profiles with an explanation, for both open and sign-in. Marked profiles show a **Developer** badge and a `· developer` marker in the list. Verified on Windows with Claude Desktop 20.12914.0.0; the macOS and Linux locations of the shared config are not verified yet.
 - Windows: when Hub runs as administrator, the window now shows a warning that stays visible: the clients it opens also run as administrator and browser links may not reach it. Close Hub and open it again from the Start menu.
 - `setup.cmd` and `setup.sh` also build installers in `setups/installers/`, each with a desktop shortcut: a per-user Inno Setup installer on Windows (Start menu shortcut and uninstaller, no administrator rights), a `.pkg` for `/Applications` on macOS, and on Linux a `tar.gz` with a per-user `install.sh`, a `.deb` for `/opt` and an AppImage (`--install` adds the menu entry and desktop link). A missing installer tool stops the build before compiling; `--no-installer` builds only the package. `python scripts/package_installers.py fetch-appimage-tools` downloads the pinned appimagetool 1.9.1 and runtime 20251108 and checks their SHA-256. The release-candidate workflow keeps the installers with their checksums and provenance.
 

@@ -15,13 +15,13 @@ from .catalog import TARGETS
 from .platform_tools import (private_directory, process_arguments, profile_lock, remove_tree, runs_extension_host,
                              uses_profile_directory)
 
-SCHEMA_VERSION = 3
-COLUMNS = "id, service, name, mode, executable, workdir"
+SCHEMA_VERSION = 4
+COLUMNS = "id, service, name, mode, executable, workdir, developer"
 SCHEMA = """
 CREATE TABLE profiles (
     id TEXT PRIMARY KEY, service TEXT NOT NULL, name TEXT NOT NULL,
     name_key TEXT NOT NULL, mode TEXT NOT NULL, executable TEXT NOT NULL DEFAULT '',
-    workdir TEXT NOT NULL DEFAULT '',
+    workdir TEXT NOT NULL DEFAULT '', developer INTEGER NOT NULL DEFAULT 0,
     UNIQUE (service, mode, name_key)
 )
 """
@@ -35,6 +35,7 @@ class Profile:
     mode: str
     executable: str = ""
     workdir: str = ""
+    developer: bool = False
 
 
 def _data_folder(name):
@@ -98,12 +99,13 @@ class Store:
         db.execute("DROP INDEX IF EXISTS one_duo_profile")
         db.execute(SCHEMA)
         db.execute("""
-            INSERT INTO profiles (id, service, name, name_key, mode, executable, workdir)
+            INSERT INTO profiles (id, service, name, name_key, mode, executable, workdir, developer)
             SELECT id, service, name, name_key,
                    CASE WHEN mode = 'web' AND service IN ('claude', 'chatgpt') THEN 'chat' ELSE mode END,
-                   %s
+                   {paths}, {developer}
             FROM profiles_old
-        """ % ("executable, workdir" if has_duo_column else "'', ''"))
+        """.format(paths="executable, workdir" if has_duo_column else "'', ''",
+                   developer="developer" if "developer" in columns else "0"))
         db.execute("DROP TABLE profiles_old")
 
     @contextmanager
@@ -111,24 +113,30 @@ class Store:
         with closing(sqlite3.connect(self.database, timeout=20)) as db, db:
             yield db
 
+    @staticmethod
+    def _from_row(row):
+        return Profile(*row[:6], bool(row[6]))
+
     def profiles(self):
         with self.connection() as db:
             rows = db.execute(f"SELECT {COLUMNS} FROM profiles ORDER BY service, name_key, mode").fetchall()
-        return [Profile(*row) for row in rows]
+        return [self._from_row(row) for row in rows]
 
     def profile(self, identifier):
         with self.connection() as db:
             row = db.execute(f"SELECT {COLUMNS} FROM profiles WHERE id = ?", (identifier,)).fetchone()
         if row is None:
             raise ValueError("This profile has been deleted.")
-        return Profile(*row)
+        return self._from_row(row)
 
-    def save(self, service, name, mode, *, executable="", workdir="", previous=None):
+    def save(self, service, name, mode, *, executable="", workdir="", developer=False, previous=None):
         name = name.strip()
         if not name or len(name) > 48 or not name.isprintable():
             raise ValueError("Enter a name between 1 and 48 characters.")
         if mode not in TARGETS.get(service, {}):
             raise ValueError("Unknown product or client.")
+        if developer and (service, mode) != ("claude", "desktop"):
+            raise ValueError("Only a Claude Desktop profile can be marked as developer.")
         if previous and (service, mode) != (previous.service, previous.mode):
             raise ValueError("Create a new profile to use a different client.")
         for value, label in ((executable, "the executable"), (workdir, "the working directory")):
@@ -138,14 +146,15 @@ class Store:
         try:
             with self.connection() as db:
                 if previous:
-                    updated = db.execute("UPDATE profiles SET name = ?, name_key = ?, executable = ?, workdir = ? "
-                                         "WHERE id = ?", (name, name.casefold(), executable, workdir, identifier))
+                    updated = db.execute("UPDATE profiles SET name = ?, name_key = ?, executable = ?, workdir = ?, "
+                                         "developer = ? WHERE id = ?",
+                                         (name, name.casefold(), executable, workdir, int(developer), identifier))
                     if not updated.rowcount:
                         raise ValueError("This profile has been deleted.")
                 else:
-                    db.execute("INSERT INTO profiles (id, service, name, name_key, mode, executable, workdir) "
-                               "VALUES (?, ?, ?, ?, ?, ?, ?)",
-                               (identifier, service, name, name.casefold(), mode, executable, workdir))
+                    db.execute("INSERT INTO profiles (id, service, name, name_key, mode, executable, workdir, developer) "
+                               "VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                               (identifier, service, name, name.casefold(), mode, executable, workdir, int(developer)))
         except sqlite3.IntegrityError as error:
             raise ValueError("A profile with this name already exists for this client.") from error
         return identifier

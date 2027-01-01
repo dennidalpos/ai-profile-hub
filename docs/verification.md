@@ -690,3 +690,29 @@ The code of the installed package (Claude Desktop Store 20.3155.2.0) was read to
 - A backup of a transfer to the original made before the move names the old folder, so Hub refuses to restore it after the move. This follows from the code and was not tried.
 
 Not tested: a real installation whose data has been moved, `%APPDATA%` on a network share, and the packaged EXE. The `Claude-3p` folder of third-party deployments is not searched.
+
+## Developer profiles and third-party inference on 2027-01-01
+
+The owner configured a local proxy (Node, `127.0.0.1:4000`, forwarding to a Qwen-compatible endpoint) to use other models from Claude Desktop in a new profile: developer mode with third-party inference, without an Anthropic sign-in. After that, every other Claude Desktop profile opened in developer mode with the same account.
+
+Provider versions compared with 2026-12-28 on Windows 11 26300, read with `Get-AppxPackage`, `--version` and file version information:
+
+| Client | Before | Now | Release notes | Effect on Hub |
+|---|---|---|---|---|
+| Claude Desktop (Store) | 20.3155.2.0 | 20.12914.0.0 | [Desktop changelog](https://claude.com/docs/cowork/claude-desktop-changelog), entry of 2026-12-31: bundled Claude Code 2.1.358 and many third-party inference management settings | Third-party inference mode bypasses the profile folder (below) |
+| Codex desktop (Store) | 26.1218.6710.0 | 26.1218.14179.0, plus a new `OpenAI.CodexPrimaryRuntime` 26.1221.1159.0 package | No desktop entry found in the [changelog](https://learn.chatgpt.com/docs/changelog), which lists only CLI releases | Not checked beyond the version |
+| Antigravity CLI (`agy`) | 1.6.4 | 1.6.7 | [Changelog](https://raw.githubusercontent.com/google-antigravity/antigravity-cli/main/CHANGELOG.md): sign-in fixes, `~/.gemini/config` handling, swarm and terminal fixes | None found: the executable name, the home variables and the credential selectors Hub removes are unchanged |
+
+Unchanged: Claude Code 2.1.356, Codex CLI 0.180.0 (WinGet, still not on `PATH`), Antigravity IDE 2.10.0, Antigravity App 2.43.1 and Node 26.15.1. Gemini CLI and Qwen are not installed; `copilot` is still the VS Code shim. No duplicate CLI on `PATH`.
+
+The third-party mode was verified on this PC, read-only, with the owner present:
+
+- The developer profile's log shows `Opening 3P setup window` and `[custom-3p] deploymentMode written { mode: '3p' }`; the shared config `%LOCALAPPDATA%\Claude-3p\claude_desktop_config.json` holds `deploymentMode: 3p`.
+- A Claude Desktop instance launched by Hub with the `--user-data-dir` of another profile ran every child process on `Claude-3p` instead, and its log says `user_data_location: 'third_party'`. The mode is per Windows account and ignores the profile folder, so Hub cannot isolate a third-party instance.
+- No gateway variable was set in the user or machine environment, and no profile settings file carried the proxy: the convergence comes from the app alone. The Claude Code CLI profiles and the other clients are not affected.
+
+**Changed.** A Claude Desktop profile can be marked developer in the editor (a `developer` column in the profile database, schema 4). While the shared config says `deploymentMode: 3p`, Hub refuses to open the unmarked Claude Desktop profiles, for both open and sign-in, and names the two ways out; marked profiles open and show a **Developer** badge and a `· developer` marker in the list. The detection reads the shared config of each platform: `%LOCALAPPDATA%\Claude-3p` on Windows, `~/Library/Application Support/Claude-3p` on macOS, `$XDG_CONFIG_HOME/Claude-3p` or `~/.config/Claude-3p` on Linux. A missing or unreadable config does not block. The profile editor scrolls when the window is too low for its fields.
+
+Checks: seven new test cases (flag round-trip and limits, schema upgrade from version 3, detection values and per-platform paths, the launch gate for open and sign-in, the refusal message, the editor checkbox and the badge). Full suite on Windows: 440 passed, 8 skipped, ruff passed (Python 3.12). Ubuntu 24.04 in WSL: 435 passed, 13 skipped, ruff passed.
+
+Not tested: the macOS and Linux config locations (implemented from the app's usual data folders), turning the mode off in the app and opening the other profiles again, a live launch of the marked profile from the packaged EXE, and the Codex desktop and runtime packages beyond their versions.

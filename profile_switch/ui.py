@@ -342,9 +342,11 @@ class Launcher(QMainWindow):
         badges = FlowLayout(spacing=6)
         self.detail_badge = status_badge()
         self.detail_experimental = status_badge("Experimental", "warning")
+        self.detail_developer = status_badge("Developer", "warning")
+        self.detail_developer.hide()
         self.detail_running = status_badge("Running", "success")
         self.detail_running.hide()
-        for badge in (self.detail_badge, self.detail_running, self.detail_experimental):
+        for badge in (self.detail_badge, self.detail_running, self.detail_experimental, self.detail_developer):
             badges.addWidget(badge)
         layout.addLayout(badges)
         self.detail_state = label("", muted=True)
@@ -655,6 +657,7 @@ class Launcher(QMainWindow):
             set_badge(self.detail_badge, "Checking…", "warning")
             self.detail_badge.show()
             self.detail_experimental.setVisible(target.experimental)
+            self.detail_developer.setVisible(profile.developer)
             self.update_running_badge()
             self.detail_state.hide()
             self.pending_inspection = generation, profile
@@ -663,7 +666,7 @@ class Launcher(QMainWindow):
             self.discovery_timer.stop()
             self.detail_title.setText(f"{len(profiles)} profiles selected" if profiles else "Select a profile")
             self.detail_meta.setText("Open the selected profiles together." if profiles else "Client and session details appear here.")
-            for badge in (self.detail_badge, self.detail_running, self.detail_experimental):
+            for badge in (self.detail_badge, self.detail_running, self.detail_experimental, self.detail_developer):
                 badge.hide()
             self.detail_state.hide()
             for row in self.detail_rows:

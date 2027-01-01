@@ -10,7 +10,8 @@ from time import monotonic
 
 from .app import ERRORS
 from .catalog import TARGETS
-from .launch import ClientRunningError, browser_path, close_desktop_client, ensure_only_desktop_profile, find_binary, open_profile, resolve_workdir
+from .launch import (ClientRunningError, ThirdPartyModeError, browser_path, close_desktop_client,
+                     ensure_only_desktop_profile, find_binary, open_profile, resolve_workdir)
 from .platform_tools import ProfileDirectoryAccessError, process_arguments, profile_process_tree, quit_processes, uses_profile_directory
 from .transfer import categories, measure, repair_codex_home, restore, restore_scope, transfer
 
@@ -84,6 +85,10 @@ class ProfileService:
             except ClientRunningError as error:
                 results.append(OperationResult(profile.id, profile.name, False, str(error),
                                                "Close the listed processes to continue.", error.processes))
+            except ThirdPartyModeError as error:
+                results.append(OperationResult(profile.id, profile.name, False, str(error),
+                                               "Turn off third-party inference in Claude Desktop and quit it, or edit this "
+                                               "profile and mark it as developer."))
             except ERRORS as error:
                 self.invalidate()
                 results.append(OperationResult(profile.id, profile.name, False, str(error),

@@ -1,6 +1,7 @@
 """Launch user-installed clients with per-profile state."""
 
 from dataclasses import dataclass
+import json
 import os
 from pathlib import Path
 import re
@@ -375,6 +376,36 @@ class ClientRunningError(OSError):
         self.processes = tuple(processes)
 
 
+class ThirdPartyModeError(ValueError):
+    """Claude Desktop's third-party inference mode is account-wide, so a profile cannot be isolated."""
+
+
+def claude_third_party_config():
+    """Shared config where Claude Desktop keeps its account-wide third-party inference mode.
+
+    The macOS and Linux locations follow the app's usual data folders; only Windows is verified.
+    """
+    if sys.platform == "darwin":
+        return Path.home() / "Library" / "Application Support" / "Claude-3p" / "claude_desktop_config.json"
+    if sys.platform == "win32":
+        local = os.environ.get("LOCALAPPDATA")
+        return Path(local) / "Claude-3p" / "claude_desktop_config.json" if local else None
+    config = os.environ.get("XDG_CONFIG_HOME")
+    base = Path(config) if config and Path(config).is_absolute() else Path.home() / ".config"
+    return base / "Claude-3p" / "claude_desktop_config.json"
+
+
+def claude_third_party_active(config=None):
+    path = Path(config) if config is not None else claude_third_party_config()
+    if path is None:
+        return False
+    try:
+        saved = json.loads(path.read_text(encoding="utf-8-sig"))
+    except (OSError, ValueError):
+        return False
+    return isinstance(saved, dict) and saved.get("deploymentMode") == "3p"
+
+
 def cli_executables(profile):
     """Resolved paths of the terminal client of this product, which must never be treated as the desktop app."""
     found = set()
@@ -440,6 +471,12 @@ def open_profile(store, profile, login=False):
     with store.connection() as db:
         db.execute("BEGIN IMMEDIATE")
         store.require_profile(db, profile)
+        if ((profile.service, profile.mode) == ("claude", "desktop") and not profile.developer
+                and claude_third_party_active()):
+            raise ThirdPartyModeError(
+                "Claude Desktop is in third-party inference (developer) mode: one shared instance serves the whole "
+                "account, so this profile cannot keep its own data and sign-in. Turn off third-party inference in "
+                "Claude Desktop settings and quit it, then try again — or open a profile marked as developer.")
         if browser:
             data = private_directory(store.directory(profile) / "browser")
             return detached([str(browser), f"--user-data-dir={data}", "--no-first-run",

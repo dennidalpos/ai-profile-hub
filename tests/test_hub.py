@@ -1,4 +1,5 @@
 from contextlib import closing, contextmanager
+import json
 import os
 from pathlib import Path
 import sqlite3
@@ -161,6 +162,81 @@ class HubTests(unittest.TestCase):
             self.assertNotIn("legacy_duo", [row[1] for row in db.execute("PRAGMA table_info(profiles)")])
             self.assertEqual(db.execute("PRAGMA user_version").fetchone()[0], store.SCHEMA_VERSION)
         db.close()
+
+    def test_upgrade_adds_the_developer_flag_to_older_profiles(self):
+        old = self.root / "v3"
+        old.mkdir()
+        identifier = "d" * 32
+        with open_database(old / "profiles.sqlite3") as db:
+            db.executescript("""
+                CREATE TABLE profiles (id TEXT PRIMARY KEY, service TEXT NOT NULL, name TEXT NOT NULL,
+                    name_key TEXT NOT NULL, mode TEXT NOT NULL, executable TEXT NOT NULL DEFAULT '',
+                    workdir TEXT NOT NULL DEFAULT '', UNIQUE (service, mode, name_key));
+                PRAGMA user_version = 3;
+            """)
+            db.execute("INSERT INTO profiles VALUES (?, 'claude', 'Work', 'work', 'desktop', '', '')", (identifier,))
+        db.close()
+        migrated = store.Store(old)
+        profile = migrated.profile(identifier)
+        self.assertEqual(profile.name, "Work")
+        self.assertFalse(profile.developer)
+        with open_database(old / "profiles.sqlite3") as db:
+            self.assertEqual(db.execute("PRAGMA user_version").fetchone()[0], store.SCHEMA_VERSION)
+        db.close()
+
+    def test_developer_flag_round_trips_and_is_limited_to_claude_desktop(self):
+        profile = self.add("claude", "desktop", developer=True)
+        self.assertTrue(profile.developer)
+        self.assertFalse(self.add("claude", "desktop", "Plain").developer)
+        for service, mode in (("claude", "cli"), ("chatgpt", "desktop")):
+            with self.assertRaisesRegex(ValueError, "Only a Claude Desktop profile"):
+                self.store.save(service, "Marked", mode, developer=True)
+        self.store.save("claude", profile.name, "desktop", developer=False, previous=profile)
+        self.assertFalse(self.store.profile(profile.id).developer)
+
+    def test_third_party_detection_reads_the_shared_config(self):
+        config = self.root / "config.json"
+        self.assertFalse(launch.claude_third_party_active(config))
+        config.write_text(json.dumps({"deploymentMode": "3p"}), encoding="utf-8")
+        self.assertTrue(launch.claude_third_party_active(config))
+        for text in (json.dumps({"deploymentMode": "1p"}), "not json", json.dumps(["3p"])):
+            config.write_text(text, encoding="utf-8")
+            self.assertFalse(launch.claude_third_party_active(config))
+
+    def test_third_party_config_location_follows_the_platform(self):
+        name = "Claude-3p/claude_desktop_config.json"
+        with (patch.object(launch.sys, "platform", "win32"),
+              patch.dict(os.environ, {"LOCALAPPDATA": str(self.root / "local")})):
+            self.assertEqual(launch.claude_third_party_config(), self.root / "local" / name)
+        with (patch.object(launch.sys, "platform", "win32"), patch.dict(os.environ, {"LOCALAPPDATA": ""})):
+            self.assertIsNone(launch.claude_third_party_config())
+            self.assertFalse(launch.claude_third_party_active())
+        with patch.object(launch.sys, "platform", "darwin"):
+            self.assertEqual(launch.claude_third_party_config(),
+                             Path.home() / "Library" / "Application Support" / name)
+        with (patch.object(launch.sys, "platform", "linux"),
+              patch.dict(os.environ, {"XDG_CONFIG_HOME": str(self.root / "xdg")})):
+            self.assertEqual(launch.claude_third_party_config(), self.root / "xdg" / name)
+
+    def test_third_party_mode_blocks_only_unmarked_claude_desktop_profiles(self):
+        config = self.root / "claude_desktop_config.json"
+        config.write_text(json.dumps({"deploymentMode": "3p"}), encoding="utf-8")
+        plain = self.add("claude", "desktop", "Plain")
+        developer = self.add("claude", "desktop", "Developer", developer=True)
+        codex = self.add("chatgpt", "desktop", "Codex")
+        with (patch.object(launch, "claude_third_party_config", return_value=config),
+              patch.object(launch, "find_binary", return_value=self.client),
+              patch.object(launch, "start_claude_desktop") as claude_start,
+              patch.object(launch, "start_chatgpt_desktop") as codex_start,
+              patch.object(launch, "detached") as spawn):
+            for login in (False, True):
+                with self.assertRaisesRegex(launch.ThirdPartyModeError, "third-party inference"):
+                    launch.open_profile(self.store, plain, login=login)
+            launch.open_profile(self.store, developer)
+            launch.open_profile(self.store, codex)
+        claude_start.assert_called_once()
+        codex_start.assert_called_once()
+        spawn.assert_not_called()
 
     def test_cannot_delete_a_cli_profile_while_its_lock_is_held(self):
         profile = self.add("claude", "cli")

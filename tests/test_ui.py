@@ -138,6 +138,43 @@ def test_create_edit_validation_and_preserve_identity(window, qtbot):
     assert "Enter a name" in window.editor.error.text()
 
 
+def test_developer_flag_edits_badge_and_table_marker(window, qtbot):
+    window.new_profile()
+    editor = window.editor
+    editor.target.setCurrentIndex(editor.target.findData("desktop"))
+    assert editor.developer.isVisible() and editor.developer_hint.isVisible()
+    assert not editor.developer.isChecked()
+    editor.developer.setChecked(True)
+    editor.name.setText("Qwen dev")
+    editor.save_button.click()
+    qtbot.waitUntil(lambda: not window.busy)
+    profile = window.selected()
+    assert profile.developer
+    assert not window.detail_developer.isHidden()
+    row = window.model.profiles.index(profile)
+    assert "· developer" in window.model.data(window.model.index(row, 2))
+
+    window.edit_profile()
+    editor = window.editor
+    assert editor.developer.isChecked()
+    editor.developer.setChecked(False)
+    editor.save_button.click()
+    qtbot.waitUntil(lambda: not window.busy)
+    assert not window.selected().developer
+    assert window.detail_developer.isHidden()
+
+    window.new_profile()
+    editor = window.editor
+    editor.target.setCurrentIndex(editor.target.findData("desktop"))
+    editor.developer.setChecked(True)
+    editor.target.setCurrentIndex(editor.target.findData("cli"))
+    assert not editor.developer.isVisible() and not editor.developer.isChecked()
+    editor.name.setText("Terminal")
+    editor.save_button.click()
+    qtbot.waitUntil(lambda: not window.busy)
+    assert not window.selected().developer
+
+
 def test_validation_failure_keeps_form_values(window, qtbot):
     window.new_profile()
     editor = window.editor
