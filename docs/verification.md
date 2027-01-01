@@ -774,3 +774,30 @@ Not tested: the mode switch in the running app, in either direction. It needs ev
 Suite on Windows (Python 3.12.10): 468 passed, 8 skipped, run as four groups at once and the thousand-profile budget test alone; ruff clean. An earlier partial run had one timeout of the Windows process list while the PC was at full load, on the old code too; the test passed in the full run. Ubuntu in WSL was not run again: CI covers it after the push. No package was built and the installed Hub is still build 136, without these changes.
 
 CI of the earlier pushes: Test and build passed for `8e3c0f1` ([53205485647](https://github.com/dennidalpos/ai-profile-hub/actions/runs/53205485647)) and for `7f3329b` ([53205742823](https://github.com/dennidalpos/ai-profile-hub/actions/runs/53205742823)), all seven jobs.
+
+## Codex runtime, `agy` and screen reader on 2027-01-01
+
+**Codex desktop 26.1218.14179.0.** Started once from the source at `d9aeade`, through `ProfileService.launch`, with a new profile in a temporary store and without signing in, while the owner's own Codex windows were open.
+
+- Hub resolves `app\ChatGPT.exe`. The profile was detected as running after 7.5 s; 12 new processes, `ChatGPT.exe` and `codex.exe`.
+- All 11 `--user-data-dir` arguments pointed to the temporary profile. Its `codex` folder received the configuration, the databases and the plugins, and its `desktop` folder the browser data, so the `CODEX_*` variables and the argument are still honoured.
+- **Quit** ended the whole process tree in 14.6 s at the first request. No other Codex or Claude process ended, and no `CODEX_*` value was left in `HKCU\Environment`.
+- `OpenAI.CodexPrimaryRuntime` 26.1221.1159.0 is a framework package: no application of its own, only tools such as Git. It does not change the executable or the process names Hub looks for. Codex windows of the owner also run tools from `%USERPROFILE%\.cache\codex-runtimes`, a folder outside the profile and shared by all of them.
+
+**`agy` 1.6.7.** With the environment Hub gives an Antigravity CLI profile and no sign-in, `agents`, `models` and `changelog` answered in about a second each. `models` asked for a sign-in, so the original's account was not reused. All new files were in the profile's `google-home\.gemini`; no file changed in the owner's `.gemini`, `agy` and `Antigravity` folders, and no process was left.
+
+**Shared third-party folder.** Anthropic documents [the data folder](https://claude.com/docs/third-party/claude-desktop/data-storage) as `~/Library/Application Support/Claude-3p/` on macOS, `%LOCALAPPDATA%\Claude-3p\` on Windows and `~/.config/Claude-3p/` on Linux, the folders Hub uses. The page does not name the file that holds the mode, and nothing was tried on macOS or Linux. On some Windows versions before Windows 11 the Store app can keep the folder inside its `Packages` folder, where Hub does not look.
+
+**Screen reader.** NVDA 2026.3.3, a portable copy from nvaccess.org with a valid signature, ran with a silent voice and its input/output log, in English. Hub ran from source with synthetic profiles; keys and clicks were sent by a script. The log shows what NVDA would speak.
+
+| Step | Spoken |
+|---|---|
+| Profile list | "Profiles, table", then the profile name and row; each further row by name, then "Client available" |
+| **More** | "More, button", then each of the four entries moved to, by name |
+| Save without a name | The field with "Enter a name between 1 and 48 characters." as its description, then the same message again as an alert |
+| **Client** field | Its name, its value and the note below it |
+| Profile saved | "Profile saved. Open it to continue in the client.", once |
+| Search without results | "No matching profiles. Try a different search or clear the filters.", once |
+| Copy in Details | "Session folder copied.", once |
+
+The form error is the only message heard twice. It was left as it is and recorded for a decision. Not tested: a person listening, the real voice and its interruptions, reading the whole path in Details, Narrator, and the packaged EXE.

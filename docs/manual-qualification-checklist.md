@@ -50,7 +50,8 @@ Start Hub from the Start menu, not as administrator and not from the last page o
 - [ ] With a screen reader, check the list, the **More** menu and the errors of the profile form.
 - [ ] With a screen reader, save a profile, search for a name that does not exist and copy a path in Details: each outcome is spoken once, and the path is read in full.
 - [ ] The version at the right of the status bar matches the installed build (**Settings → Apps** shows `VERSION.N`), and a screen reader reads the version string, not a generic label.
-- [ ] Repeat on macOS and Linux: no text is cut off and the check boxes are visible.
+- [ ] Repeat on macOS and Linux: no text is cut off and the check boxes are visible. On Linux use a full desktop with the xcb plugin (`libxcb-cursor0`), not only WSL.
+- [ ] On macOS, repeat the two screen reader checks with VoiceOver.
 
 ## Running client popup
 - [ ] With a desktop client running, start **Sign in**, an import and an export in turn: each lists the process names and PIDs.
@@ -69,7 +70,7 @@ Record the Claude Desktop version. Third-party inference (developer mode) is sha
 - [ ] With the developer profile running, open and **Sign in** an unmarked Claude Desktop profile: both are refused, and the message asks you to quit Claude Desktop.
 - [ ] Quit every Claude Desktop window and open the unmarked profile: the shared config holds `deploymentMode: 1p`, its other settings are kept, and the profile opens on its own data folder and account.
 - [ ] With the unmarked profile running, open the developer profile: it is refused. Quit Claude Desktop and open it again: the shared config holds `deploymentMode: 3p` and the app uses the third-party setup.
-- [ ] macOS and Linux: confirm the shared config location (`~/Library/Application Support/Claude-3p`, `$XDG_CONFIG_HOME/Claude-3p` or `~/.config/Claude-3p`) and the same block; these paths are not yet verified.
+- [ ] macOS and Linux: confirm the shared config location (`~/Library/Application Support/Claude-3p`, `$XDG_CONFIG_HOME/Claude-3p` or `~/.config/Claude-3p`) and the same block; the folders are documented by Anthropic but were not tried.
 
 ## Developer tools (DevTools) per profile (Claude Desktop)
 Record the Claude Desktop version. These checks need third-party inference OFF: while it is on, every window reads the shared `Claude-3p` folder instead of the profile's.
