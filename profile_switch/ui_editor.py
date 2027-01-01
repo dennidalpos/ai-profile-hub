@@ -249,6 +249,9 @@ class ProfileEditor(QWidget):
             self.launcher.report_error(message)
             return
         self.launcher.statusBar().showMessage(NOT_SAVED_MESSAGE)
+        # A screen reader reads the description, which is the message, when the field takes the focus.
+        spoken = field is not None and not field.hasFocus()
         if field is not None:
             field.setFocus()
-        announce(self.error, message)
+        if not spoken:
+            announce(self.error, message)

@@ -297,6 +297,22 @@ def test_every_focusable_control_of_the_pages_has_a_name(window):
     assert accessible_text(window.settings_page) == "Settings"
 
 
+def test_the_form_error_reaches_screen_readers_once(window, qtbot, announced):
+    window.new_profile()
+    editor = window.editor
+    window.activateWindow()
+    qtbot.waitUntil(editor.isActiveWindow)
+    message = "Enter a name between 1 and 48 characters."
+    editor.save_button.setFocus()
+    editor.save()
+    assert editor.name.hasFocus() and editor.name.accessibleDescription() == message
+    assert announced == []  # Moving the focus to the field already reads its description.
+    editor.save()
+    assert announced == [message]  # The focus did not move, so nothing else would read it.
+    editor.show_error("Synthetic failure")
+    assert announced == [message, "Synthetic failure"]
+
+
 def test_details_expose_the_whole_path_and_confirm_a_copy(window, qtbot, announced):
     path = "C:/synthetic/" + "long folder/" * 20 + "client.exe"
     window.detail_executable.set_value(path)
