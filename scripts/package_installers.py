@@ -198,10 +198,12 @@ def fetch_appimage_tools(root):
 
 # Builders -----------------------------------------------------------------------------------------
 
-def build_windows(root, version, executable, icon, output, env=None):
+def build_windows(root, version, executable, icon, output, env=None, build=None):
     iscc = find_iscc(env)
-    name = f'{APP_ID}-{version}-windows-x64-setup'
-    command = [str(iscc), '/Q', f'/DAppVersion={version}', f'/DSourceExe={executable}', f'/DIconFile={icon}',
+    suffix = f'-build{build}' if build is not None else ''
+    name = f'{APP_ID}-{version}{suffix}-windows-x64-setup'
+    app_version = f'{version}.{build}' if build is not None else version
+    command = [str(iscc), '/Q', f'/DAppVersion={app_version}', f'/DSourceExe={executable}', f'/DIconFile={icon}',
                f'/DLicenseFile={Path(root) / "LICENSE"}', f'/DNoticesFile={Path(root) / "THIRD_PARTY_NOTICES.md"}',
                f'/DOutputDir={output}', f'/DOutputBaseName={name}', str(TEMPLATES / 'windows.iss')]
     subprocess.run(command, check=True)
@@ -311,7 +313,7 @@ def build_appimage(root, version, package, icon, output, stage, env=None):
     return installer
 
 
-def build_installers(root, version, package, icon=None, env=None):
+def build_installers(root, version, package, icon=None, env=None, build=None):
     """Build every installer for this system from a finished package; returns their paths."""
     root = Path(root)
     output, stage = output_directory(root), staging_directory(root)
@@ -320,7 +322,8 @@ def build_installers(root, version, package, icon=None, env=None):
     reset_directory(root, output)
     svg = root / 'profile_switch' / 'assets' / 'app-icon.svg'
     if sys.platform == 'win32':
-        return build_windows(root, version, package, icon, output, env)
+        # Only Windows names installers with the build number; pkgbuild --version takes three numeric parts.
+        return build_windows(root, version, package, icon, output, env, build=build)
     if sys.platform == 'darwin':
         return build_macos(root, version, package, output, stage, env)
     return [build_tarball(root, version, package, svg, output, stage),

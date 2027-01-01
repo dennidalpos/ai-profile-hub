@@ -57,6 +57,25 @@ def test_windows_installer_command(tmp_path, monkeypatch):
     assert '/DAppVersion=1.2.3' in command and f'/DSourceExe={tmp_path / "hub.exe"}' in command
 
 
+def test_windows_installer_name_and_version_carry_the_build_number(tmp_path, monkeypatch):
+    iscc = tmp_path / 'ISCC.exe'
+    iscc.touch()
+    output = tmp_path / 'out'
+    output.mkdir()
+    calls = []
+
+    def fake_iscc(command, **kwargs):
+        calls.append(command)
+        (output / 'ai-profile-hub-1.2.3-build157-windows-x64-setup.exe').touch()
+
+    monkeypatch.setattr(installers.subprocess, 'run', fake_iscc)
+    result = installers.build_windows(tmp_path, '1.2.3', tmp_path / 'hub.exe', tmp_path / 'app.ico', output,
+                                      env={'ISCC': str(iscc)}, build=157)
+    assert result == [output / 'ai-profile-hub-1.2.3-build157-windows-x64-setup.exe']
+    assert '/DAppVersion=1.2.3.157' in calls[0]
+    assert '/DOutputBaseName=ai-profile-hub-1.2.3-build157-windows-x64-setup' in calls[0]
+
+
 def test_windows_script_is_per_user_with_a_default_desktop_shortcut():
     script = (installers.TEMPLATES / 'windows.iss').read_text(encoding='utf-8')
     assert 'PrivilegesRequired=lowest' in script
@@ -263,9 +282,10 @@ def test_deb_scripts_link_and_unlink_for_the_sudo_user(tmp_path):
 @pytest.mark.skipif(sys.platform != 'win32', reason='Windows build integration')
 def test_build_passes_the_onefile_executable_and_icon_to_the_installer(tmp_path, monkeypatch):
     calls = []
+    monkeypatch.setattr(build, 'git_build_info', lambda root: None)
     monkeypatch.setattr(build.package_installers, 'check_tools', lambda root, env=None: None)
     monkeypatch.setattr(build.package_installers, 'build_installers',
-                        lambda root, version, source, icon=None: calls.append((source, icon)) or [Path('x.exe')])
+                        lambda root, version, source, icon=None, build=None: calls.append((source, icon)) or [Path('x.exe')])
     root = tmp_path
     for name in ('LICENSE', 'THIRD_PARTY_NOTICES.md'):
         shutil.copy2(build.ROOT / name, root / name)

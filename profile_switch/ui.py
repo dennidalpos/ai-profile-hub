@@ -14,7 +14,7 @@ from PySide6.QtWidgets import (QAbstractButton, QApplication, QButtonGroup, QCom
 
 from .app import ERRORS
 from .catalog import SERVICES, TARGETS
-from . import claude_links, codex_links, shortcuts
+from . import claude_links, codex_links, shortcuts, version_label
 from .claude_links import (LINK_HANDLERS_SETTING, ClaudeSignInRelay, created_keys, forward_profile_link, handler_changes,
                            handler_selected, log_event, server_name)
 from .launch import ClientRunningError, browser_path, executable
@@ -179,6 +179,10 @@ class Launcher(QMainWindow):
         details_layout.addWidget(self.details_retry, alignment=Qt.AlignmentFlag.AlignLeft)
         self.pages.addWidget(self.details_page)
         self.statusBar().setSizeGripEnabled(False)
+        self.version_label = label(version_label(), muted=True)
+        self.version_label.setWordWrap(False)
+        self.version_label.setAccessibleName("Version")
+        self.statusBar().addPermanentWidget(self.version_label)
         self.shortcut("New profile", QKeySequence.StandardKey.New, self.new_profile)
         self.shortcut("Find profile", QKeySequence.StandardKey.Find, self.focus_search)
         self.shortcut("Open selection", "Return", self.open_from_keyboard)

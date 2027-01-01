@@ -237,7 +237,7 @@ After the package, the setup scripts build the installers for the same system in
 
 | System | File | Installs to | Shortcuts and removal |
 | --- | --- | --- | --- |
-| Windows x64 | `ai-profile-hub-VERSION-windows-x64-setup.exe` (Inno Setup) | `%LOCALAPPDATA%\Programs\AI Profile Hub`, for the current user without administrator rights | Desktop (an option checked by default) and Start menu. Remove it under **Settings → Apps**. |
+| Windows x64 | `ai-profile-hub-VERSION-buildN-windows-x64-setup.exe` (Inno Setup) | `%LOCALAPPDATA%\Programs\AI Profile Hub`, for the current user without administrator rights | Desktop (an option checked by default) and Start menu. Remove it under **Settings → Apps**. |
 | macOS | `ai-profile-hub-VERSION-macos-ARCH.pkg` | `/Applications` | A link on the desktop of the signed-in user. Remove it by moving the app and the link to the Trash. |
 | Linux | `ai-profile-hub-VERSION-linux-ARCH.tar.gz` | `~/.local/lib/ai-profile-hub`, per user | Run `./install.sh`: menu entry, `~/.local/bin/ai-profile-hub` and desktop link. Remove it with `~/.local/lib/ai-profile-hub/install.sh --uninstall`. |
 | Linux (Debian, Ubuntu) | `ai-profile-hub_VERSION_ARCH.deb` | `/opt/ai-profile-hub`, with `/usr/bin/ai-profile-hub` | `sudo apt install ./FILE.deb` adds the menu entry and a desktop link for the user who ran `sudo`. `sudo apt remove ai-profile-hub` removes both. |
@@ -246,6 +246,14 @@ After the package, the setup scripts build the installers for the same system in
 A desktop file with the same name that the installer did not write is kept. On GNOME the Linux installers mark the desktop link as trusted so it opens on double-click.
 
 The build checks the installer tools before compiling, and stops with the command to install a missing tool. Pass `--no-installer` (`.\setup.cmd --no-installer`) to build only the package.
+
+On Windows, `scripts\installer\build-installer.ps1` runs the same build, keeps only the installer just produced in `setups/installers/` (older installers are deleted) and prints its SHA-256:
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts\installer\build-installer.ps1
+```
+
+The build number `N` is the git commit count at build time. The Windows installer carries it in the file name (`-buildN`) and in its version (`VERSION.N`, shown under **Settings → Apps**); macOS and Linux installers keep `VERSION`. The compiled Hub shows `VERSION (build N, commit)` at the right of the status bar, with `-dirty` after the commit when the build came from a checkout with uncommitted changes. Run from source, or built outside a git checkout, Hub shows the plain version.
 
 - Windows: Inno Setup 6 (`winget install JRSoftware.InnoSetup`). Set `ISCC` to use an `ISCC.exe` outside the standard folders.
 - macOS: `pkgbuild` from the Xcode Command Line Tools.

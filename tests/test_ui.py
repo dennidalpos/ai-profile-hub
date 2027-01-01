@@ -17,6 +17,7 @@ from PySide6.QtGui import QAccessible, QAccessibleAnnouncementEvent, QKeySequenc
 from PySide6.QtNetwork import QLocalSocket
 from PySide6.QtWidgets import QMessageBox, QPushButton
 
+import profile_switch
 from profile_switch import app, codex_links, launch, services, ui
 from profile_switch.qt_support import ElidedLabel, HeadingLabel, combo_arrow
 from profile_switch.transfer import Estimate, Plan, Report, Volume
@@ -58,6 +59,24 @@ def test_an_elevated_hub_warns_without_blocking(window, qtbot, monkeypatch, elev
     window.show_profiles()
     assert window.admin_warning.isVisible() and window.admin_warning.text() == ui.ADMIN_WARNING
     assert window.admin_warning.wordWrap() and window.table.isEnabled()
+
+
+def test_version_label_is_plain_without_an_embedded_build(monkeypatch):
+    monkeypatch.delattr(profile_switch, "_build_info", raising=False)
+    assert profile_switch.version_label() == profile_switch.__version__
+
+
+@pytest.mark.parametrize("dirty,commit", [(False, "faed515"), (True, "faed515-dirty")])
+def test_version_label_carries_the_embedded_build(monkeypatch, dirty, commit):
+    fake = SimpleNamespace(BUILD_NUMBER=157, COMMIT="faed515", DIRTY=dirty)
+    monkeypatch.setattr(profile_switch, "_build_info", fake, raising=False)
+    assert profile_switch.version_label() == f"{profile_switch.__version__} (build 157, {commit})"
+
+
+def test_status_bar_shows_the_version(window):
+    assert window.version_label.text() == ui.version_label()
+    assert window.version_label.accessibleName() == "Version"
+    assert window.version_label.parent() is window.statusBar()
 
 
 def test_combined_filters_and_keyboard_find(window, qtbot):

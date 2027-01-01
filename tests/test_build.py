@@ -26,6 +26,7 @@ def build_workspace(tmp_path, monkeypatch):
 
 def test_repeated_build_replaces_same_complete_distribution(build_workspace, monkeypatch):
     root = build_workspace
+    monkeypatch.setattr(build, 'git_build_info', lambda root: None)
     historical = root / 'dist' / 'native-builds' / 'historical'
     historical.mkdir(parents=True)
     (historical / 'keep.txt').write_text('historical evidence')
@@ -137,3 +138,46 @@ def test_locked_windows_executable_preserves_both_builds(build_workspace, monkey
     assert installed.read_bytes() == b'previous executable'
     assert compiled.read_bytes() == b'new executable'
     assert list(destination.iterdir()) == [installed]
+
+
+def deploy_stub(root):
+    def fake_deploy(command, **kwargs):
+        if '--force' not in command:
+            return
+        package = root / 'deployment' / 'native' / 'package'
+        if command[command.index('--mode') + 1] == 'onefile':
+            (package / 'ai-profile-hub.exe').touch()
+            return
+        package /= 'app.dist'
+        if build.sys.platform == 'darwin':
+            package = package / 'app.app' / 'Contents' / 'MacOS'
+        package.mkdir(parents=True)
+        (package / 'ai-profile-hub').touch()
+    return fake_deploy
+
+
+def test_build_embeds_the_git_build_number_only_in_the_staged_package(build_workspace, monkeypatch):
+    root = build_workspace
+    monkeypatch.setattr(build, 'git_build_info', lambda root: {'number': 157, 'commit': 'faed515', 'dirty': False})
+    monkeypatch.setattr(build.subprocess, 'run', deploy_stub(root))
+    monkeypatch.setattr(build.sys, 'argv', ['build.py'])
+    monkeypatch.setattr(build.package_installers, 'check_tools', lambda root, env=None: None)
+    seen = {}
+    monkeypatch.setattr(build.package_installers, 'build_installers',
+                        lambda root, version, source, icon=None, env=None, build=None: seen.update(build=build) or [])
+    build.main()
+    staged = (root / 'deployment' / 'native' / 'profile_switch' / '_build_info.py').read_text()
+    assert 'BUILD_NUMBER = 157' in staged
+    assert "COMMIT = 'faed515'" in staged
+    assert 'DIRTY = False' in staged
+    assert 'BUILT_UTC' in staged
+    assert not (root / 'profile_switch' / '_build_info.py').exists()
+    assert seen['build'] == 157
+
+
+def test_build_outside_git_keeps_the_plain_version(build_workspace, monkeypatch):
+    root = build_workspace
+    monkeypatch.setattr(build, 'git_build_info', lambda root: None)
+    monkeypatch.setattr(build.subprocess, 'run', deploy_stub(root))
+    build.main()
+    assert not (root / 'deployment' / 'native' / 'profile_switch' / '_build_info.py').exists()
