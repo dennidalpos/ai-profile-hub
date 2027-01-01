@@ -379,7 +379,7 @@ class ClientRunningError(OSError):
 
 
 class ThirdPartyModeError(ValueError):
-    """Claude Desktop's third-party inference mode is account-wide, so a profile cannot be isolated."""
+    """Claude Desktop's inference mode is account-wide and cannot change while the app is running."""
 
 
 def claude_third_party_config():
@@ -397,15 +397,43 @@ def claude_third_party_config():
     return base / "Claude-3p" / "claude_desktop_config.json"
 
 
-def claude_third_party_active(config=None):
-    path = Path(config) if config is not None else claude_third_party_config()
+def read_claude_third_party(path):
+    """Settings of the shared config, or None when it is missing or not readable as settings."""
     if path is None:
-        return False
+        return None
     try:
         saved = json.loads(path.read_text(encoding="utf-8-sig"))
     except (OSError, ValueError):
-        return False
-    return isinstance(saved, dict) and saved.get("deploymentMode") == "3p"
+        return None
+    return saved if isinstance(saved, dict) else None
+
+
+def set_claude_third_party(profile, binary):
+    """Before an open, set the account-wide mode this Claude Desktop profile needs, keeping the other settings.
+
+    The app reads the mode at startup and rewrites the file while it runs, so Hub changes it only when no
+    Claude Desktop process is left. Without a readable shared config the mode was never set up: nothing is written.
+    """
+    path = claude_third_party_config()
+    saved = read_claude_third_party(path)
+    if saved is None or (saved.get("deploymentMode") == "3p") == profile.developer:
+        return
+    if desktop_conflicts(profile, binary):
+        if profile.developer:
+            raise ThirdPartyModeError(
+                "Claude Desktop is running in its normal mode. A developer profile needs third-party inference mode, "
+                "which is shared by the whole account and can change only while Claude Desktop is closed.")
+        raise ThirdPartyModeError(
+            "Claude Desktop is running in third-party inference (developer) mode: one shared instance serves the "
+            "whole account, so this profile cannot keep its own data and sign-in until that instance is closed.")
+    saved["deploymentMode"] = "3p" if profile.developer else "1p"
+    temporary = path.with_name(path.name + ".hub-tmp")
+    try:
+        temporary.write_text(json.dumps(saved, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+        shutil.copymode(path, temporary)
+        os.replace(temporary, path)
+    finally:
+        temporary.unlink(missing_ok=True)
 
 
 def write_claude_devtools(data, enabled):
@@ -485,12 +513,6 @@ def open_profile(store, profile, login=False):
     with store.connection() as db:
         db.execute("BEGIN IMMEDIATE")
         store.require_profile(db, profile)
-        if ((profile.service, profile.mode) == ("claude", "desktop") and not profile.developer
-                and claude_third_party_active()):
-            raise ThirdPartyModeError(
-                "Claude Desktop is in third-party inference (developer) mode: one shared instance serves the whole "
-                "account, so this profile cannot keep its own data and sign-in. Turn off third-party inference in "
-                "Claude Desktop settings and quit it, then try again — or open a profile marked as developer.")
         if browser:
             data = private_directory(store.directory(profile) / "browser")
             return detached([str(browser), f"--user-data-dir={data}", "--no-first-run",
@@ -499,6 +521,7 @@ def open_profile(store, profile, login=False):
         if login:
             ensure_only_desktop_profile(profile, Path(command.argv[0]))
         if profile.service == "claude":
+            set_claude_third_party(profile, Path(command.argv[0]))
             return start_claude_desktop(command)
         if profile.service == "chatgpt":
             return start_chatgpt_desktop(command)

@@ -69,8 +69,8 @@ class ProfileEditor(QWidget):
         layout.addWidget(self.developer)
         self.developer_hint = NoteLabel()
         self.developer_hint.setText("For a local proxy or another provider. In this mode Claude Desktop uses one "
-                                    "shared instance and one account for the whole OS user, so other Claude Desktop "
-                                    "profiles cannot open until the mode is off.")
+                                    "shared instance and one account for the whole OS user. Hub switches the mode when "
+                                    "it opens a profile; quit Claude Desktop before changing between the two kinds.")
         layout.addWidget(self.developer_hint)
         self.developer.setAccessibleDescription(self.developer_hint.text())
         self.devtools = QCheckBox("Developer tools (DevTools)")

@@ -257,14 +257,15 @@ class HubTests(unittest.TestCase):
         launch.write_claude_devtools(data, False)
         self.assertEqual(json.loads(path.read_text(encoding="utf-8")), {"other": 1, "allowDevTools": False})
 
-    def test_third_party_detection_reads_the_shared_config(self):
+    def test_third_party_settings_are_read_only_from_a_valid_shared_config(self):
         config = self.root / "config.json"
-        self.assertFalse(launch.claude_third_party_active(config))
-        config.write_text(json.dumps({"deploymentMode": "3p"}), encoding="utf-8")
-        self.assertTrue(launch.claude_third_party_active(config))
-        for text in (json.dumps({"deploymentMode": "1p"}), "not json", json.dumps(["3p"])):
+        self.assertIsNone(launch.read_claude_third_party(None))
+        self.assertIsNone(launch.read_claude_third_party(config))
+        config.write_text(json.dumps({"deploymentMode": "3p"}), encoding="utf-8-sig")
+        self.assertEqual(launch.read_claude_third_party(config), {"deploymentMode": "3p"})
+        for text in ("not json", json.dumps(["3p"])):
             config.write_text(text, encoding="utf-8")
-            self.assertFalse(launch.claude_third_party_active(config))
+            self.assertIsNone(launch.read_claude_third_party(config))
 
     def test_third_party_config_location_follows_the_platform(self):
         name = "Claude-3p/claude_desktop_config.json"
@@ -273,7 +274,6 @@ class HubTests(unittest.TestCase):
             self.assertEqual(launch.claude_third_party_config(), self.root / "local" / name)
         with (patch.object(launch.sys, "platform", "win32"), patch.dict(os.environ, {"LOCALAPPDATA": ""})):
             self.assertIsNone(launch.claude_third_party_config())
-            self.assertFalse(launch.claude_third_party_active())
         with patch.object(launch.sys, "platform", "darwin"):
             self.assertEqual(launch.claude_third_party_config(),
                              Path.home() / "Library" / "Application Support" / name)
@@ -281,25 +281,62 @@ class HubTests(unittest.TestCase):
               patch.dict(os.environ, {"XDG_CONFIG_HOME": str(self.root / "xdg")})):
             self.assertEqual(launch.claude_third_party_config(), self.root / "xdg" / name)
 
-    def test_third_party_mode_blocks_only_unmarked_claude_desktop_profiles(self):
+    def third_party_open(self, mode, profile, running=(), login=False):
+        """Open a profile with the shared config in this mode; return the config text afterwards and the start mock."""
         config = self.root / "claude_desktop_config.json"
-        config.write_text(json.dumps({"deploymentMode": "3p"}), encoding="utf-8")
-        plain = self.add("claude", "desktop", "Plain")
-        developer = self.add("claude", "desktop", "Developer", developer=True)
-        codex = self.add("chatgpt", "desktop", "Codex")
+        config.write_text(json.dumps({"deploymentMode": mode, "preferences": {"name": "è"}}), encoding="utf-8")
         with (patch.object(launch, "claude_third_party_config", return_value=config),
               patch.object(launch, "find_binary", return_value=self.client),
-              patch.object(launch, "start_claude_desktop") as claude_start,
-              patch.object(launch, "start_chatgpt_desktop") as codex_start,
-              patch.object(launch, "detached") as spawn):
+              patch.object(launch, "desktop_conflicts", return_value=list(running)),
+              patch.object(launch, "start_chatgpt_desktop"),
+              patch.object(launch, "start_claude_desktop") as start):
+            try:
+                launch.open_profile(self.store, profile, login=login)
+            except (launch.ThirdPartyModeError, launch.ClientRunningError) as error:
+                start.assert_not_called()
+                return config.read_text(encoding="utf-8"), error
+        self.assertEqual([path.name for path in self.root.glob("*.hub-tmp")], [])
+        return config.read_text(encoding="utf-8"), None
+
+    def test_open_switches_the_third_party_mode_while_claude_desktop_is_closed(self):
+        plain = self.add("claude", "desktop", "Plain")
+        developer = self.add("claude", "desktop", "Developer", developer=True)
+        for before, profile, after in (("3p", plain, "1p"), ("1p", developer, "3p")):
             for login in (False, True):
-                with self.assertRaisesRegex(launch.ThirdPartyModeError, "third-party inference"):
-                    launch.open_profile(self.store, plain, login=login)
-            launch.open_profile(self.store, developer)
-            launch.open_profile(self.store, codex)
-        claude_start.assert_called_once()
-        codex_start.assert_called_once()
-        spawn.assert_not_called()
+                with self.subTest(before=before, login=login):
+                    text, error = self.third_party_open(before, profile, login=login)
+                    self.assertIsNone(error)
+                    self.assertEqual(json.loads(text), {"deploymentMode": after, "preferences": {"name": "è"}})
+
+    def test_third_party_mode_never_changes_while_claude_desktop_runs(self):
+        plain = self.add("claude", "desktop", "Plain")
+        developer = self.add("claude", "desktop", "Developer", developer=True)
+        running = [(41, "Claude.exe")]
+        for before, profile, message in (("3p", plain, "until that instance is closed"),
+                                         ("1p", developer, "normal mode")):
+            # Sign-in already requires a closed client, and its refusal offers to close the processes.
+            for login, expected in ((False, message), (True, "Quit the other desktop instances")):
+                with self.subTest(before=before, login=login):
+                    text, error = self.third_party_open(before, profile, running, login)
+                    self.assertRegex(str(error), expected)
+                    self.assertEqual(json.loads(text)["deploymentMode"], before)
+        for before, profile in (("3p", developer), ("1p", plain), ("3p", self.add("chatgpt", "desktop", "Codex"))):
+            with self.subTest(before=before, matching=profile.name):
+                text, error = self.third_party_open(before, profile, running)
+                self.assertIsNone(error)
+                self.assertEqual(json.loads(text)["deploymentMode"], before)
+
+    def test_third_party_mode_is_not_written_without_a_readable_shared_config(self):
+        developer = self.add("claude", "desktop", "Developer", developer=True)
+        config = self.root / "claude_desktop_config.json"
+        with (patch.object(launch, "claude_third_party_config", return_value=config),
+              patch.object(launch, "desktop_conflicts") as conflicts):
+            launch.set_claude_third_party(developer, self.client)
+            self.assertFalse(config.exists())
+            config.write_text("not json", encoding="utf-8")
+            launch.set_claude_third_party(developer, self.client)
+            self.assertEqual(config.read_text(encoding="utf-8"), "not json")
+        conflicts.assert_not_called()
 
     def test_cannot_delete_a_cli_profile_while_its_lock_is_held(self):
         profile = self.add("claude", "cli")

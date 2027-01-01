@@ -66,8 +66,9 @@ Record the Claude Desktop version. Third-party inference (developer mode) is sha
 - [ ] In a Claude Desktop profile, enable third-party inference with a local proxy: the app writes `deploymentMode: 3p` to the shared config (`%LOCALAPPDATA%\Claude-3p\claude_desktop_config.json` on Windows) and every Claude Desktop window, of any profile, opens on that one instance and account.
 - [ ] In **New profile** choose **Claude Code** and **Claude Desktop**: the **Developer (third-party inference)** checkbox and its note appear; choose **Claude Code CLI**: they disappear. On a low window the form scrolls and **Save profile** stays reachable.
 - [ ] Mark a Claude Desktop profile developer and save: it shows the **Developer** badge and the `· developer` marker in the list. With third-party inference on, open it: it starts.
-- [ ] With third-party inference on, open and **Sign in** an unmarked Claude Desktop profile: both are refused with the explanation that the mode is account-wide.
-- [ ] Turn off third-party inference in Claude Desktop settings and quit it: the unmarked Claude Desktop profiles open again, each on its own data folder and account.
+- [ ] With the developer profile running, open and **Sign in** an unmarked Claude Desktop profile: both are refused, and the message asks you to quit Claude Desktop.
+- [ ] Quit every Claude Desktop window and open the unmarked profile: the shared config holds `deploymentMode: 1p`, its other settings are kept, and the profile opens on its own data folder and account.
+- [ ] With the unmarked profile running, open the developer profile: it is refused. Quit Claude Desktop and open it again: the shared config holds `deploymentMode: 3p` and the app uses the third-party setup.
 - [ ] macOS and Linux: confirm the shared config location (`~/Library/Application Support/Claude-3p`, `$XDG_CONFIG_HOME/Claude-3p` or `~/.config/Claude-3p`) and the same block; these paths are not yet verified.
 
 ## Developer tools (DevTools) per profile (Claude Desktop)

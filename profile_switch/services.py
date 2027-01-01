@@ -87,8 +87,8 @@ class ProfileService:
                                                "Close the listed processes to continue.", error.processes))
             except ThirdPartyModeError as error:
                 results.append(OperationResult(profile.id, profile.name, False, str(error),
-                                               "Turn off third-party inference in Claude Desktop and quit it, or edit this "
-                                               "profile and mark it as developer."))
+                                               "Quit every Claude Desktop window, also from the notification area or the app "
+                                               "menu, then try again: Hub switches the mode when it opens the profile."))
             except ERRORS as error:
                 self.invalidate()
                 results.append(OperationResult(profile.id, profile.name, False, str(error),
