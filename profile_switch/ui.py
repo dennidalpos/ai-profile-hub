@@ -181,7 +181,6 @@ class Launcher(QMainWindow):
         self.statusBar().setSizeGripEnabled(False)
         self.version_label = label(version_label(), muted=True)
         self.version_label.setWordWrap(False)
-        self.version_label.setAccessibleName("Version")
         self.statusBar().addPermanentWidget(self.version_label)
         self.shortcut("New profile", QKeySequence.StandardKey.New, self.new_profile)
         self.shortcut("Find profile", QKeySequence.StandardKey.Find, self.focus_search)

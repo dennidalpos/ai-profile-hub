@@ -75,8 +75,9 @@ def test_version_label_carries_the_embedded_build(monkeypatch, dirty, commit):
 
 def test_status_bar_shows_the_version(window):
     assert window.version_label.text() == ui.version_label()
-    assert window.version_label.accessibleName() == "Version"
     assert window.version_label.parent() is window.statusBar()
+    # No accessibleName override: Qt then exposes the text itself, so a screen reader reads the version.
+    assert window.version_label.accessibleName() == ""
 
 
 def test_combined_filters_and_keyboard_find(window, qtbot):
