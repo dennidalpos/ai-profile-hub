@@ -97,13 +97,15 @@ def denied(name):
 
 
 def system_paths(home=None):
+    explicit = home is not None
     home = Path(home) if home else Path.home()
     if sys.platform == "win32":
         appdata = Path(os.environ.get("APPDATA", home / "AppData" / "Roaming"))
     elif sys.platform == "darwin":
         appdata = home / "Library" / "Application Support"
     else:
-        appdata = home / ".config"
+        config = Path("" if explicit else os.environ.get("XDG_CONFIG_HOME", ""))
+        appdata = config if config.is_absolute() else home / ".config"
     return home, appdata
 
 
@@ -259,6 +261,15 @@ def fingerprint(path):
     return [info.st_size, info.st_mtime_ns]
 
 
+def unsaved_changes(path):
+    """True for a database whose newest changes are still in its write-ahead log: a client has it open, or crashed."""
+    path = Path(path)
+    try:
+        return path.suffix.lower() in DATABASES and path.with_name(path.name + "-wal").stat().st_size > 0
+    except OSError:
+        return False
+
+
 class Restored(int):
     """Number of files put back; `skipped` lists files left alone because they changed after the transfer."""
 
@@ -320,13 +331,17 @@ def restore(directory, scope):
     restored, skipped = 0, []
     # Judge every file before touching any, because one path can appear in several entries.
     changed = {entry["path"] for entry in entries
-               if entry.get("after", "unknown") != "unknown" and fingerprint(entry["path"]) != entry["after"]}
+               if (entry.get("after", "unknown") != "unknown" and fingerprint(entry["path"]) != entry["after"])
+               or unsaved_changes(entry["path"])}
     for entry in reversed(entries):
         path = Path(entry["path"])
         if entry["path"] in changed:
             if str(path) not in skipped:
                 skipped.append(str(path))
             continue
+        if path.suffix.lower() in DATABASES:
+            for suffix in ("-wal", "-shm"):  # Empty leftovers that belong to the database being replaced.
+                path.with_name(path.name + suffix).unlink(missing_ok=True)
         if entry["backup"]:
             shutil.copy2(directory / entry["backup"], path)
         else:
@@ -338,14 +353,21 @@ def restore(directory, scope):
 
 
 def write_atomic(path, text, backup):
+    """Replace a file in one step. A link keeps pointing at its file, and the file keeps its permissions."""
     backup.before_write(path)
+    path = Path(os.path.realpath(path))
     path.parent.mkdir(parents=True, exist_ok=True)
     temporary = path.with_name(f"{path.name}.{os.getpid()}.transfer.tmp")
     try:
-        with open(temporary, "w", encoding="utf-8", newline="") as handle:
+        temporary.unlink(missing_ok=True)
+        # The text can hold tokens, so a new file is readable by its owner only.
+        descriptor = os.open(temporary, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+        with open(descriptor, "w", encoding="utf-8", newline="") as handle:
             handle.write(text)
             handle.flush()
             os.fsync(handle.fileno())
+        if path.exists():
+            shutil.copymode(path, temporary)
         os.replace(temporary, path)
     finally:
         temporary.unlink(missing_ok=True)  # only left over when the write failed
@@ -394,70 +416,71 @@ def merge_json(source, target, keys, conflicts):
     for key, value in selected.items():
         if key == "projects" and isinstance(value, dict):
             projects = target.setdefault("projects", {})
+            if not isinstance(projects, dict):
+                conflicts.append("projects")
+                continue
             for project, data in value.items():
                 if not isinstance(data, dict):
                     continue
                 wanted = {name: data[name] for name in PROJECT_KEYS if name in data}
                 if wanted:
                     current = projects.setdefault(project, {})
+                    if not isinstance(current, dict):
+                        conflicts.append(f"projects.{project}")
+                        continue
                     changed = merge_mapping(wanted, current, conflicts, f"projects.{project}.") or changed
         else:
             changed = merge_mapping({key: value}, target, conflicts) or changed
     return changed
 
 
-TOML_HEADER = re.compile(r"^\s*\[\[?\s*([^\[\]]+?)\s*\]\]?\s*(?:#.*)?$")
+def text_lines(text):
+    """Lines split at line feeds only: str.splitlines also splits at characters a string may hold, such as U+2028."""
+    text = text.rstrip("\n")
+    return text.split("\n") if text else []
 
 
-def toml_string_state(line, quote=None):
-    """The multi-line string delimiter still open at the end of `line` ('\"\"\"', "'''" or None)."""
-    index = 0
-    while index < len(line):
-        char = line[index]
-        if quote:
-            if char == "\\" and quote == '"""':
-                index += 2
-                continue
-            run = len(line[index:]) - len(line[index:].lstrip(quote[0]))
-            if run >= 3:  # up to two quotes before the delimiter belong to the string
-                quote, index = None, index + min(run, 5)
-                continue
-            index += max(run, 1)
+def toml_header(line):
+    """Key path of a table header such as [projects."/a/[b]"], or None for any other line."""
+    if not line.lstrip().startswith("["):
+        return None
+    try:
+        value = tomllib.loads(line)
+    except tomllib.TOMLDecodeError:
+        return None
+    path = []
+    while value:
+        if isinstance(value, list):  # [[name]] holds its table in a list
+            value = value[0]
             continue
-        if char == "#":
-            break
-        if char in "\"'":
-            if line.startswith(char * 3, index):
-                quote, index = char * 3, index + 3
-                continue
-            index += 1
-            while index < len(line) and line[index] != char:
-                index += 2 if char == '"' and line[index] == "\\" else 1
-        index += 1
-    return quote
+        key, value = next(iter(value.items()))
+        path.append(key)
+    return tuple(path)
 
 
 def toml_sections(text):
-    lines = text.splitlines()
-    header = TOML_HEADER
-    starts, quote = [], None
+    """Split valid TOML into its top-level lines and its tables, as (key path, lines), and count the top-level lines."""
+    lines = text_lines(text)
+    starts, paths = [], []
     for index, line in enumerate(lines):
-        # A line such as [x] inside a multi-line string is text, not a table header.
-        if quote is None and header.match(line):
-            starts.append(index)
-        else:
-            quote = toml_string_state(line, quote)
+        path = toml_header(line)
+        if path is None:
+            continue
+        try:
+            # A line such as [x] inside a multi-line string or array is a value: what precedes it is incomplete.
+            tomllib.loads("\n".join(lines[starts[-1] if starts else 0:index]))
+        except tomllib.TOMLDecodeError:
+            continue
+        starts.append(index)
+        paths.append(path)
     preamble = lines[:starts[0]] if starts else lines
-    sections = []
-    for number, start in enumerate(starts):
-        end = starts[number + 1] if number + 1 < len(starts) else len(lines)
-        sections.append((header.match(lines[start]).group(1), lines[start:end]))
-    return preamble, sections, starts[0] if starts else len(lines)
+    ends = [*starts, len(lines)][1:]
+    sections = [(path, lines[start:end]) for path, start, end in zip(paths, starts, ends, strict=True)]
+    return preamble, sections, len(preamble)
 
 
-def table_identity(name):
-    parts = [part.strip().strip("\"'") for part in re.findall(r'"[^"]*"|\'[^\']*\'|[^.\s]+', name)]
-    return tuple(parts[:2] if parts[0] in TOML_NESTED else parts[:1])
+def table_identity(path):
+    return path[:2] if path[0] in TOML_NESTED else path[:1]
 
 
 def toml_statements(lines):
@@ -477,9 +500,10 @@ def toml_statements(lines):
 
 
 def toml_key_names(value):
-    """Every key name in a parsed statement, nested ones included."""
+    """Every key name in a parsed statement that can hold a secret, nested ones included; a number or a flag cannot."""
     for key, nested in value.items():
-        yield key
+        if not isinstance(nested, (bool, int, float)):
+            yield key
         if isinstance(nested, dict):
             yield from toml_key_names(nested)
 
@@ -495,17 +519,16 @@ def merge_toml(source_text, target_text):
                 if not any(key in target or key in TOML_SKIPPED for key in parsed)
                 and not any(SECRET_KEY.search(name) for name in toml_key_names(parsed)) for line in lines]
     new_tables = []
-    for name, lines in sections:
-        identity = table_identity(name)
+    for path, lines in sections:
         existing = target
-        for part in identity:
+        for part in table_identity(path):
             existing = existing.get(part, None) if isinstance(existing, dict) else None
         if existing is None:
             new_tables.append(lines)
     if not new_keys and not new_tables:
         return target_text, False
     boundary = toml_sections(target_text)[2]
-    target_lines = target_text.splitlines()
+    target_lines = text_lines(target_text)
     head = target_lines[:boundary] + new_keys
     tail = target_lines[boundary:]
     for lines in new_tables:
@@ -531,6 +554,7 @@ def copy_database(source, target):
                 raise sqlite3.DatabaseError(f"The copy of {source.name} failed its integrity check.")
         finally:
             writer.close()
+        shutil.copymode(source, temporary)
         # The target may have been opened by its client since the caller checked it.
         if target.exists() and database_in_use(target):
             raise OSError("The database is in use. Close the client of this profile and import again.")
@@ -635,9 +659,9 @@ def merge_index(source_text, target_text):
             return None
         return value.get("id") if isinstance(value, dict) else None
 
-    lines = target_text.splitlines()
+    lines = text_lines(target_text)
     known = {identity(line) for line in lines} - {None}
-    added = [line for line in source_text.splitlines()
+    added = [line for line in text_lines(source_text)
              if line.strip() and identity(line) is not None and identity(line) not in known]
     if not added:
         return target_text, False
@@ -759,25 +783,27 @@ def transfer(selected, direction, backup_root, progress=None, cancel=None):
     progress(files, bytes) is called after every file; setting the cancel event stops between files.
     """
     report, backup = Report(progress=progress, cancel=cancel), Backup(backup_root)
-    for category in selected:
-        for item in category.items:
-            if report.stopped():
-                break
-            source, target = (item.native, item.profile) if direction == IMPORT else (item.profile, item.native)
-            if not source.exists():
-                continue
-            try:
-                if direction == IMPORT:
-                    private_directory(item.profile.parent)
-                if item.kind == "tree":
-                    copy_tree(source, target, backup, report)
-                else:
-                    merge_item(item, source, target, backup, report)
-                    report.advance(source.stat().st_size)
-            except (OSError, ValueError, sqlite3.Error, tomllib.TOMLDecodeError) as error:
-                report.errors.append(f"{source}: {error}")
-    rebase_copied_databases(report, backup)
-    report.backup = backup.save()
+    try:
+        for category in selected:
+            for item in category.items:
+                if report.stopped():
+                    break
+                source, target = (item.native, item.profile) if direction == IMPORT else (item.profile, item.native)
+                if not source.exists():
+                    continue
+                try:
+                    if direction == IMPORT:
+                        private_directory(item.profile.parent)
+                    if item.kind == "tree":
+                        copy_tree(source, target, backup, report)
+                    else:
+                        merge_item(item, source, target, backup, report)
+                        report.advance(source.stat().st_size)
+                except (OSError, ValueError, sqlite3.Error, tomllib.TOMLDecodeError) as error:
+                    report.errors.append(f"{source}: {error}")
+        rebase_copied_databases(report, backup)
+    finally:
+        report.backup = backup.save()  # Also after an unexpected error, so what was written can be undone.
     return report
 
 

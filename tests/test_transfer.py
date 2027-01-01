@@ -1,6 +1,7 @@
 import pytest
 from contextlib import closing, contextmanager
 import json
+import os
 from threading import Event
 import sqlite3
 import tomllib
@@ -338,13 +339,82 @@ def test_toml_merge_ignores_table_like_lines_inside_multi_line_strings():
     assert data["model"] == "a" and data["quoted"] == 'two "" quotes [x] '
 
 
-@pytest.mark.parametrize(("line", "state"), [
-    ('a = """', '"""'), ('a = """x"""', None), ("a = '''", "'''"), ('a = "\\"""" # """', None),
-    ("a = 'x\\' # '''", None), ('x\\"""', '"""'), ('end""""', None), ('a = 1 # """', None),
-])
-def test_toml_string_state_tracks_multi_line_delimiters(line, state):
-    opened = '"""' if line.startswith(("x", "end")) else None
-    assert transfer.toml_string_state(line, opened) == state
+def test_toml_merge_reads_brackets_and_escapes_in_table_names():
+    source = ('model = "a"\n[features]\na = true\n[projects."/a/[x]"]\ntrust_level = "trusted"\n'
+              '[projects."C:\\\\work"]\ntrust_level = "trusted"\n[mcp_servers.n]\ncommand = "c"\n')
+    target = '[features]\nb = true\n[projects.\'C:\\work\']\ntrust_level = "untrusted"\n'
+    data = tomllib.loads(transfer.merge_toml(source, target)[0])
+    assert data["projects"] == {"/a/[x]": {"trust_level": "trusted"}, "C:\\work": {"trust_level": "untrusted"}}
+    assert data["features"] == {"b": True} and data["mcp_servers"]["n"]["command"] == "c" and data["model"] == "a"
+
+
+def test_toml_merge_keeps_nested_arrays_and_numeric_token_limits():
+    source = 'matrix = [\n  ["a"]\n]\nmodel_auto_compact_token_limit = 1000\nbearer_token = "x"\n[[hooks]]\nname = "h"\n'
+    data = tomllib.loads(transfer.merge_toml(source, "")[0])
+    assert data == {"matrix": [["a"]], "model_auto_compact_token_limit": 1000, "hooks": [{"name": "h"}]}
+
+
+def test_merges_split_lines_only_at_line_feeds():
+    title = '{"id": "1", "thread_name": "a\u2028b"}'
+    merged, changed = transfer.merge_index('{"id": "2", "thread_name": "c\x85d"}\n', title + "\n")
+    assert changed and merged == title + '\n{"id": "2", "thread_name": "c\x85d"}\n'
+    assert tomllib.loads(transfer.merge_toml('a = "x\u2028y"\n', 'b = "z\u2028"\n')[0]) == {"a": "x\u2028y", "b": "z\u2028"}
+
+
+@pytest.mark.parametrize("projects", [None, {"/r": None}])
+def test_unexpected_project_data_is_a_conflict_and_the_backup_is_kept(tmp_path, projects):
+    home, folder = tmp_path / "home", tmp_path / "profile"
+    write(home / ".claude.json", json.dumps({"mcpServers": {"a": {}}, "projects": {"/r": {"mcpServers": {"b": {}}}}}))
+    target = folder / "claude-code" / ".claude.json"
+    write(target, json.dumps({"projects": projects}))
+    report = transfer.transfer(pick(home, folder, "claude", "cli", "mcp"), transfer.IMPORT, tmp_path / "b")
+    assert json.loads(target.read_text()) == {"projects": projects, "mcpServers": {"a": {}}}
+    assert len(report.conflicts) == 1 and not report.errors and (report.backup / "manifest.json").is_file()
+
+
+def test_an_unexpected_error_still_saves_the_backup(tmp_path):
+    home, folder = history_setup(tmp_path)
+    with (patch.object(transfer, "rebase_copied_databases", side_effect=RuntimeError("bug")), pytest.raises(RuntimeError)):
+        transfer.transfer(pick(home, folder, "claude", "cli", "history"), transfer.IMPORT, tmp_path / "b")
+    assert len(list((tmp_path / "b").glob("*/manifest.json"))) == 1
+
+
+def test_restore_leaves_a_database_with_changes_in_its_log(tmp_path):
+    source, target = tmp_path / "source.sqlite", tmp_path / "profile" / "state_1.sqlite"
+    with open_database(source) as db:
+        db.execute("PRAGMA journal_mode = WAL")
+        db.execute("CREATE TABLE notes (text)")
+    backup = transfer.Backup(tmp_path / "b")
+    transfer.copy_file(source, target, backup, transfer.Report())
+    saved = backup.save()
+    allowed = transfer.RestoreScope((target.parent,))
+    with open_database(target) as db:
+        db.execute("INSERT INTO notes VALUES ('later')")
+        db.commit()
+        assert transfer.fingerprint(target) == backup.entries[0]["after"]  # Only the log has changed.
+        result = transfer.restore(saved, allowed)
+    assert result == 0 and result.skipped == (str(target),)
+    with open_database(target) as db:
+        assert db.execute("SELECT text FROM notes").fetchall() == [("later",)]
+
+
+@pytest.mark.skipif(os.name == "nt", reason="needs POSIX permissions and symlinks")
+def test_atomic_write_keeps_permissions_and_links(tmp_path):
+    backup = transfer.Backup(tmp_path / "b")
+    real, link, new = tmp_path / "dotfiles.json", tmp_path / "settings.json", tmp_path / "new.json"
+    write(real, "{}")
+    real.chmod(0o640)
+    link.symlink_to(real)
+    transfer.write_atomic(link, '{"a": 1}', backup)
+    transfer.write_atomic(new, "{}", backup)
+    assert link.is_symlink() and real.read_text() == '{"a": 1}'
+    assert real.stat().st_mode & 0o777 == 0o640 and new.stat().st_mode & 0o777 == 0o600
+
+
+def test_linux_settings_follow_the_config_variable(tmp_path):
+    with patch.object(transfer.sys, "platform", "linux"), patch.dict(os.environ, {"XDG_CONFIG_HOME": str(tmp_path)}):
+        assert transfer.system_paths()[1] == tmp_path
+        assert transfer.system_paths(tmp_path / "home")[1] == tmp_path / "home" / ".config"
 
 
 def test_a_failed_atomic_write_leaves_no_temporary_file(tmp_path):

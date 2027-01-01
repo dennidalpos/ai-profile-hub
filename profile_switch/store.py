@@ -79,7 +79,8 @@ class Store:
                 db.execute(SCHEMA)
             elif version < SCHEMA_VERSION:
                 self.upgrade(db, columns)
-            db.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
+            if version < SCHEMA_VERSION:  # A newer Hub's number stays, or that Hub would upgrade its own table again.
+                db.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
             db.execute("CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL)")
         self.recover_deletions()
 

@@ -474,6 +474,16 @@ def cli_executables(profile):
     return found
 
 
+def embedded_cli(path):
+    """True for the Claude Code or Codex program that an editor extension, npm or the desktop app itself carries.
+
+    It shares its name with the desktop app, but closing it would end a terminal or editor session.
+    """
+    folders = [part.casefold() for part in re.split(r"[\\/]", path)[:-1]]
+    return (folders[-1:] == ["resources"] or "claude-code" in folders or "node_modules" in folders
+            or any(part.startswith(("anthropic.claude-code", "openai.chatgpt")) for part in folders))
+
+
 def desktop_conflicts(profile, binary):
     """Return (pid, name) for every running desktop process of this client, helpers excluded."""
     # OAuth protocol handlers can route to the first open window on some builds.
@@ -484,14 +494,16 @@ def desktop_conflicts(profile, binary):
     if sys.platform == "win32":
         apps = re.compile(rf"(?:{names})\.exe", re.IGNORECASE)
         return [(pid, name) for pid, name, path in desktop_processes()
-                if apps.fullmatch(name) and not (path and os.path.normcase(path) in cli)]
+                if apps.fullmatch(name) and not (path and os.path.normcase(path) in cli)
+                and (os.path.normcase(path) == os.path.normcase(str(binary)) or not embedded_cli(path))]
     apps = re.compile(rf'(?:^|[/\\"])(?:{names})(?:\.exe|\.app/|"?(?=\s|$))', re.IGNORECASE)
     found = []
     for pid, _, command in desktop_processes():
         match = apps.search(command)
         if match and "--type=" not in command:
             executable_path = command.split(" --")[0].strip('"')
-            if os.path.normcase(executable_path) in cli:
+            if os.path.normcase(executable_path) in cli or (
+                    executable_path != str(binary) and embedded_cli(command[:match.end()])):
                 continue
             found.append((pid, Path(executable_path).name or match.group(0)))
     return found

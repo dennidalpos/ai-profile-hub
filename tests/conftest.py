@@ -10,6 +10,8 @@ for _name, _folder in (("HOME", "home"), ("USERPROFILE", "home"), ("LOCALAPPDATA
     (_ROOT / _folder).mkdir(exist_ok=True)
     os.environ[_name] = str(_ROOT / _folder)
 
+os.environ.pop("XDG_CONFIG_HOME", None)  # Linux: back to .config in the test home.
+
 # A developer shell may route its own client through a gateway; launches refuse those, so tests start without them.
 from profile_switch.launch import GATEWAY_OVERRIDES  # noqa: E402  (after the folders above are redirected)
 

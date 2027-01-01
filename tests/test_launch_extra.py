@@ -193,6 +193,31 @@ def test_windows_conflicts_ignore_the_terminal_client_by_path(tmp_path):
     assert [pid for pid, _ in found] == [2, 3]
 
 
+@pytest.mark.parametrize("service, path, listed", [
+    ("claude", r"C:\Users\u\.vscode\extensions\anthropic.claude-code-2.1.3-win32-x64\resources\native-binary\claude.exe", False),
+    ("claude", r"C:\hub\sessions\a\claude-desktop\claude-code\2.1.358\f\claude.exe", False),
+    ("claude", r"C:\npm\node_modules\@anthropic-ai\claude-code\bin\claude.exe", False),
+    ("claude", r"C:\Program Files\WindowsApps\Claude_20.1_x64__p\app\Claude.exe", True),
+    ("chatgpt", r"C:\Users\u\.vscode\extensions\openai.chatgpt-1.2\bin\windows-x86_64\codex.exe", False),
+    ("chatgpt", r"C:\Program Files\WindowsApps\OpenAI.Codex_26\app\resources\codex.exe", False),
+    ("chatgpt", r"C:\Program Files\WindowsApps\OpenAI.Codex_26\app\Codex.exe", True),
+])
+def test_conflicts_leave_out_embedded_terminal_clients(service, path, listed):
+    profile = Profile("a" * 32, service, "n", "desktop")
+    with (patch.object(launch.sys, "platform", "win32"), patch.object(launch, "binary_candidates", return_value=[]),
+          patch.object(launch, "desktop_processes", return_value=[(7, path.rsplit("\\", 1)[1], path)])):
+        assert bool(launch.desktop_conflicts(profile, Path("C:/other/Client.exe"))) is listed
+
+
+def test_posix_conflicts_leave_out_an_embedded_terminal_client():
+    desktop = "/Applications/Claude.app/Contents/MacOS/Claude"
+    rows = [(1, "", desktop), (2, "", "/Users/u/Library/Application Support/Claude/claude-code/2.1/claude --print x")]
+    profile = Profile("a" * 32, "claude", "n", "desktop")
+    with (patch.object(launch.sys, "platform", "darwin"), patch.object(launch, "binary_candidates", return_value=[]),
+          patch.object(launch, "desktop_processes", return_value=rows)):
+        assert [pid for pid, _ in launch.desktop_conflicts(profile, Path(desktop))] == [1]
+
+
 def test_windows_process_listing_reports_executable_paths():
     output = "5\tClaude.exe\tC:\\Apps\\Claude.exe\r\n6\tx.exe\r\n"
     with patch.object(platform_tools.sys, "platform", "win32"), patch.object(platform_tools, "powershell", return_value=output):
@@ -200,6 +225,14 @@ def test_windows_process_listing_reports_executable_paths():
 
 
 # ---------------------------------------------------------------- store and transfer hardening
+
+
+def test_a_newer_schema_number_is_left_alone(tmp_path):
+    data = store.Store(tmp_path)
+    with data.connection() as db:
+        db.execute(f"PRAGMA user_version = {store.SCHEMA_VERSION + 1}")
+    with store.Store(tmp_path).connection() as db:
+        assert db.execute("PRAGMA user_version").fetchone()[0] == store.SCHEMA_VERSION + 1
 
 
 def test_old_profile_database_is_copied_before_it_is_upgraded(tmp_path):

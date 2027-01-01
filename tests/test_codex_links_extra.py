@@ -42,7 +42,7 @@ def test_profile_link_goes_only_to_a_codex_desktop_profile(tmp_path):
 
 
 def test_forward_link_uses_the_relay_then_falls_back_to_the_default_app(tmp_path):
-    client = tmp_path / "Codex.exe"
+    client = tmp_path / "WindowsApps" / "OpenAI.Codex_1" / "app" / "ChatGPT.exe"
     with (patch.object(codex_links, "server_name", return_value="name"), patch.object(codex_links, "log_event"),
           patch.object(codex_links, "start_chatgpt_desktop") as start,
           patch.object(codex_links, "send_to_relay", return_value=b"routed")):
@@ -55,9 +55,11 @@ def test_forward_link_uses_the_relay_then_falls_back_to_the_default_app(tmp_path
           patch.object(codex_links, "send_to_relay", return_value=b"fallback"),
           patch.object(codex_links, "find_binary", return_value=client),
           patch.object(codex_links, "client_environment", return_value={}),
-          patch.object(codex_links, "start_chatgpt_desktop") as start):
+          patch.object(launch, "temporary_user_environment") as published,
+          patch.object(codex_links, "detached") as start):
         codex_links.forward_link("codex://auth?code=1")
-    assert start.call_args.args[0].argv == [str(client), "codex://auth?code=1"]
+    start.assert_called_once_with([str(client), "codex://auth?code=1"], env={}, cwd=client.parent)
+    published.assert_not_called()  # There is no profile whose folders could be published.
     with pytest.raises(ValueError):
         codex_links.forward_link("https://not-a-codex-link")
 

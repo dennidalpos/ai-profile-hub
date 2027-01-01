@@ -1242,7 +1242,16 @@ class Launcher(QMainWindow):
                 details += f"\n\n{title}:\n" + "\n".join(entries[:20])
         self.result_text.setText(details)
         self.result_scroll.show()
-        self.notify("Transfer finished. Restart the client to see the changes.")
+        if self.pages.currentWidget() == self.details_page:
+            self.details_result.setText(details)
+            self.details_result_scroll.show()
+        if report.cancelled:
+            self.notify("Transfer cancelled. Files already copied were kept.")
+        elif report.errors:
+            count = len(report.errors)
+            self.notify(f"Transfer finished with {count} {'error' if count == 1 else 'errors'}. See the result.")
+        else:
+            self.notify("Transfer finished. Restart the client to see the changes.")
 
     def saved(self, identifier):
         self.service.invalidate()
@@ -1414,6 +1423,9 @@ class Launcher(QMainWindow):
             self.notify("Wait for the current operation to finish before closing.")
             return
         if not self.closing:
+            if not self.leave_editor():
+                event.ignore()
+                return
             self.closing = True
             if sys.platform == "win32":
                 self.stop_link_routing()  # Before the relays close, see there.

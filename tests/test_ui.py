@@ -26,6 +26,12 @@ from profile_switch.launch import ClientRunningError
 from profile_switch.store import Profile, Store, data_root
 
 
+@pytest.fixture(autouse=True)
+def discard_drafts(monkeypatch):
+    """A test that ends with an open draft closes its window without waiting for an answer."""
+    monkeypatch.setattr(QMessageBox, "question", lambda *args, **kwargs: QMessageBox.StandardButton.Discard)
+
+
 @pytest.fixture
 def window(qtbot, tmp_path, monkeypatch):
     # The real process query takes seconds on a loaded PC; test_services.py covers it.
@@ -738,11 +744,36 @@ def test_quit_keeps_a_transfer_report(window, qtbot):
     profile = window.model.profiles[0]
     window.select_id(profile.id)
     window.launch_finished([launched(profile)])
-    window.transfer_finished(SimpleNamespace(summary=lambda: "3 files copied", conflicts=[], errors=[]))
+    window.transfer_finished(SimpleNamespace(summary=lambda: "3 files copied", conflicts=[], errors=[], cancelled=False))
     window.service.quit_profile = lambda _profile: []
     window.quit_client()
     qtbot.waitUntil(lambda: not window.busy)
     assert window.result_text.text() == "3 files copied" and window.result_scroll.isVisible()
+
+
+@pytest.mark.parametrize("errors, cancelled, message", [
+    ([], False, "Transfer finished. Restart the client to see the changes."),
+    (["a: locked"], False, "Transfer finished with 1 error. See the result."),
+    ([], True, "Transfer cancelled. Files already copied were kept."),
+])
+def test_transfer_outcome_is_named_and_shown_on_the_details_page(window, errors, cancelled, message):
+    window.select_id(window.model.profiles[0].id)
+    window.show_details()
+    window.transfer_finished(Report(errors=errors, cancelled=cancelled))
+    assert window.statusBar().currentMessage() == message
+    assert window.details_result_scroll.isVisible() and "added" in window.details_result.text()
+
+
+def test_closing_the_window_asks_before_it_discards_a_draft(window, monkeypatch):
+    window.new_profile()
+    window.editor.name.setText("Draft")
+    answer = [QMessageBox.StandardButton.Cancel]
+    monkeypatch.setattr(QMessageBox, "question", lambda *args, **kwargs: answer[0])
+    assert not window.close()
+    assert window.isVisible() and not window.closing and window.editor.name.text() == "Draft"
+    answer[0] = QMessageBox.StandardButton.Discard
+    window.close()
+    assert window.closing
 
 
 def test_editor_draft_is_kept_until_discard_is_confirmed(window, qtbot, monkeypatch):

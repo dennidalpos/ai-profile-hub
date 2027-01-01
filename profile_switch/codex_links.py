@@ -8,7 +8,7 @@ from urllib.parse import quote, urlsplit
 from .claude_links import (MAX_LINK_BYTES, ClaudeSignInRelay, _notify_handler_change, log_event, registered,
                            send_to_relay, unregister_handler_keys)
 from .launch import Command, client_environment, find_binary, local_command, start_chatgpt_desktop
-from .platform_tools import application_command, windows_user_sid
+from .platform_tools import application_command, detached, windows_user_sid
 from .store import Profile
 
 APP_NAME = "AI Profile Hub Codex Links"
@@ -148,5 +148,6 @@ def forward_link(link):
     if outcome != b"fallback":
         raise OSError("The Codex link could not be delivered to Hub.")
     binary = find_binary(Profile("", "chatgpt", "", "desktop"))
-    start_chatgpt_desktop(Command([str(binary), link], client_environment("chatgpt"), binary.parent))
+    # The default instance has no profile folders to publish, unlike start_chatgpt_desktop.
+    detached([str(binary), link], env=client_environment("chatgpt"), cwd=binary.parent)
     log_event("codex-default-dispatched")
