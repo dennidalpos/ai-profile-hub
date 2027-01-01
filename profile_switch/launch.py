@@ -13,7 +13,7 @@ from uuid import UUID
 
 from .catalog import CLI_NAMES, TARGETS, URLS
 from .store import data_root
-from .platform_tools import (USER_ENVIRONMENT_JOURNAL, desktop_processes, detached, open_terminal, powershell,
+from .platform_tools import (CLAUDE_PACKAGES, USER_ENVIRONMENT_JOURNAL, desktop_processes, detached, open_terminal, powershell,
                              private_directory, temporary_user_environment, terminate_processes, windows_package_path)
 
 
@@ -125,34 +125,46 @@ WINDOWS_STORE_TIMEOUT = 30
 
 
 def windows_package(key):
-    package = {("claude", "desktop"): "Claude", ("chatgpt", "desktop"): "OpenAI.Codex"}.get(key)
-    if not package:
+    names = {("claude", "desktop"): CLAUDE_PACKAGES, ("chatgpt", "desktop"): ("OpenAI.Codex",)}.get(key)
+    if not names:
         return None
+    package = names[0]
     try:
         # Read the package identity only. Accessing InstallLocation through Appx can hang.
-        full_name = powershell(f"Get-AppxPackage -Name '{package}' | Sort-Object Version -Descending | "
-                               "Select-Object -First 1 -ExpandProperty PackageFullName",
-                               timeout=WINDOWS_STORE_TIMEOUT).strip()
+        # One line per installed identity, in order of preference.
+        found = powershell("; ".join(f"Get-AppxPackage -Name '{name}' | Sort-Object Version -Descending | "
+                                     "Select-Object -First 1 -ExpandProperty PackageFullName" for name in names),
+                           timeout=WINDOWS_STORE_TIMEOUT).split()
     except subprocess.TimeoutExpired as error:
         raise OSError(f"Windows Store detection for {package} timed out after {WINDOWS_STORE_TIMEOUT} seconds. "
                       "Refresh detection or choose the executable in the profile editor.") from error
     except subprocess.CalledProcessError as error:
         raise OSError(f"Windows could not query the Store package for {package}. "
                       "Refresh detection or choose the executable in the profile editor.") from error
-    if not full_name:
+    if not found:
         return None
-    if package == "Claude" and full_name.lower().startswith("claude_2.42304."):
+    full_name = found[0]
+    if package == "Claude" and full_name.partition("_")[2].startswith("2.42304."):
         raise ValueError("Update Claude Desktop. MSIX version 2.42304.x may ignore the separate profile.")
     location = windows_package_path(full_name)
-    names = ("Claude.exe",) if package == "Claude" else ("ChatGPT.exe", "Codex.exe")
-    return next((path for name in names if (path := location / "app" / name).is_file()), None)
+    programs = ("Claude.exe",) if package == "Claude" else ("ChatGPT.exe", "Codex.exe")
+    return next((path for name in programs if (path := location / "app" / name).is_file()), None)
+
+
+def claude_app_id(entries, program):
+    """Start menu identity of the Claude package that holds `program`, or of the preferred installed one."""
+    folders = [part.casefold() for part in Path(program).parts]
+    chosen = [name for name in CLAUDE_PACKAGES if any(part.startswith(f"{name.casefold()}_") for part in folders)]
+    for name in chosen or CLAUDE_PACKAGES:
+        for line in entries.splitlines():
+            if re.fullmatch(rf"{re.escape(name)}_[a-z0-9]+![a-z0-9_.-]+", line.strip(), re.IGNORECASE):
+                return line.strip()
+    return None
 
 
 def activate_claude_msix(argv):
     # The package's default activation can accept arguments when direct exec is blocked.
-    entries = powershell("Get-StartApps | ForEach-Object { $_.AppID }")
-    app_id = next((line.strip() for line in entries.splitlines()
-                   if re.fullmatch(r"Claude_[a-z0-9]+![a-z0-9_.-]+", line.strip(), re.IGNORECASE)), None)
+    app_id = claude_app_id(powershell("Get-StartApps | ForEach-Object { $_.AppID }"), argv[0])
     if not app_id:
         raise OSError("Could not find the Claude Desktop app identity in the Start menu.")
     import ctypes
@@ -181,7 +193,7 @@ def activate_claude_msix(argv):
             activate = ctypes.WINFUNCTYPE(ctypes.c_long, ctypes.c_void_p, ctypes.c_wchar_p, ctypes.c_wchar_p,
                                          ctypes.c_ulong, ctypes.POINTER(ctypes.c_ulong))(vtable[3])
             pid = ctypes.c_ulong()
-            check(activate(manager, app_id, subprocess.list2cmdline(argv), 0, ctypes.byref(pid)))
+            check(activate(manager, app_id, subprocess.list2cmdline(argv[1:]), 0, ctypes.byref(pid)))
         finally:
             release(manager)
     finally:
@@ -544,7 +556,7 @@ def start_claude_desktop(command):
             return detached(command.argv, env=command.env, cwd=command.cwd)
         except (FileNotFoundError, PermissionError):
             # Windows activation forwards the data flag but cannot pass our environment.
-            return activate_claude_msix(command.argv[1:])
+            return activate_claude_msix(command.argv)
     if sys.platform != "darwin":
         return detached(command.argv, env=command.env, cwd=command.cwd)
     processes = subprocess.run(["/bin/ps", "-axww", "-o", "pid=", "-o", "command="],

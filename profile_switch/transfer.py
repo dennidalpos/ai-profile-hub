@@ -17,7 +17,7 @@ import sys
 import tomllib
 
 from .catalog import TARGETS
-from .platform_tools import private_directory
+from .platform_tools import claude_package_folders, private_directory
 
 IMPORT, EXPORT = "import", "export"
 DENIED_NAMES = {
@@ -144,10 +144,10 @@ def claude_desktop_root(home, appdata):
     candidates = [appdata / "Claude"]
     if sys.platform == "win32":
         local = Path(os.environ.get("LOCALAPPDATA", home / "AppData" / "Local"))
-        for path in (*sorted(local.glob("Claude-Data/claude_*")), local / "Claude-Data"):
+        for path in (*claude_package_folders(local / "Claude-Data"), local / "Claude-Data"):
             if any((path / name).is_file() for name in (config, "ant-did")):
                 return path
-        candidates += sorted(local.glob("Packages/Claude_*/LocalCache/Roaming/Claude"))
+        candidates += [path / "LocalCache/Roaming/Claude" for path in claude_package_folders(local / "Packages")]
     return next((path for path in candidates if (path / config).is_file()), candidates[0])
 
 

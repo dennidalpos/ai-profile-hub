@@ -40,6 +40,20 @@ def powershell(script, *, timeout=12, values=None):
                           timeout=timeout, creationflags=subprocess.CREATE_NO_WINDOW, env=env).stdout
 
 
+# Store identities listed in the code of Claude Desktop, in order of preference.
+CLAUDE_PACKAGES = ("Claude", "AnthropicPBC.Claude")
+
+
+def claude_package_folders(parent):
+    """Folders in `parent` named after a Claude package family, the preferred identity first."""
+    try:
+        folders = sorted(path for path in parent.iterdir() if path.is_dir())
+    except OSError:
+        return []
+    return [path for name in CLAUDE_PACKAGES for path in folders
+            if path.name.casefold().startswith(f"{name.casefold()}_")]
+
+
 def windows_package_path(full_name):
     import ctypes
     from ctypes import wintypes

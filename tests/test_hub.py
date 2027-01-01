@@ -545,7 +545,7 @@ class HubTests(unittest.TestCase):
               patch.object(launch, "detached", side_effect=PermissionError),
               patch.object(launch, "activate_claude_msix") as activate):
             launch.start_claude_desktop(command)
-        activate.assert_called_once_with(args[1:])
+        activate.assert_called_once_with(args)
 
     def test_native_codex_settings_are_not_overwritten(self):
         profile = self.add("chatgpt", "cli")

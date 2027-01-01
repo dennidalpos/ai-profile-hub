@@ -12,7 +12,7 @@ from unittest.mock import Mock
 from uuid import uuid4
 
 import pytest
-from PySide6.QtCore import QTimer, Qt
+from PySide6.QtCore import QCoreApplication, QTimer, Qt
 from PySide6.QtGui import QAccessible, QAccessibleAnnouncementEvent, QKeySequence
 from PySide6.QtNetwork import QLocalSocket
 from PySide6.QtWidgets import QMessageBox, QPushButton
@@ -757,6 +757,18 @@ def test_the_client_note_is_never_cut_off(window, qtbot, size):
             assert needed <= editor.hint.height() < needed + editor.hint.fontMetrics().height()
             note = editor.hint.geometry().translated(editor.hint.parentWidget().pos())
             assert note.bottom() < editor.name.geometry().top()
+
+
+def test_the_client_note_is_whole_when_the_form_first_appears(window):
+    window.resize(1360, 700)
+    window.new_profile()
+    editor = window.editor
+    editor.product.setCurrentIndex(editor.product.findData("claude"))
+    editor.target.setCurrentIndex(editor.target.findData("desktop"))
+    QCoreApplication.processEvents()  # One pass only: a later one would hide a first frame that cuts the note.
+    note = editor.hint
+    assert note.height() > note.fontMetrics().height() * 1.5  # The text needs two lines.
+    assert note.geometry().bottom() < note.parentWidget().height()
 
 
 def test_saved_profile_is_selected_after_find_and_new(window, qtbot):

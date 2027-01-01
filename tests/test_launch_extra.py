@@ -241,13 +241,46 @@ def test_database_copy_is_atomic_and_refuses_a_target_in_use(tmp_path):
 
 def test_claude_msix_activation_needs_the_start_menu_identity():
     with patch.object(launch, "powershell", return_value="Other_abc!App\r\n"), pytest.raises(OSError, match="app identity"):
-        launch.activate_claude_msix(["--user-data-dir=x"])
+        launch.activate_claude_msix(["Claude.exe", "--user-data-dir=x"])
+
+
+CLAUDE_APP, OTHER_CLAUDE_APP = "Claude_pzs8sxrjxfjjc!Claude", "AnthropicPBC.Claude_fnn82j28hfe8t!Claude"
+
+
+@pytest.mark.parametrize("entries, folder, expected", [
+    ([CLAUDE_APP], "Claude_2.0_x64__pzs8sxrjxfjjc", CLAUDE_APP),
+    ([OTHER_CLAUDE_APP], "AnthropicPBC.Claude_2.0_x64__fnn82j28hfe8t", OTHER_CLAUDE_APP),
+    ([OTHER_CLAUDE_APP, CLAUDE_APP], "Claude_2.0_x64__pzs8sxrjxfjjc", CLAUDE_APP),
+    ([CLAUDE_APP, OTHER_CLAUDE_APP], "AnthropicPBC.Claude_2.0_x64__fnn82j28hfe8t", OTHER_CLAUDE_APP),
+    ([OTHER_CLAUDE_APP, CLAUDE_APP], "Claude", CLAUDE_APP),
+    ([CLAUDE_APP], "AnthropicPBC.Claude_2.0_x64__fnn82j28hfe8t", None),
+], ids=["current", "other", "both-current-runs", "both-other-runs", "unknown-folder", "never-the-other-app"])
+def test_claude_activation_uses_the_identity_of_the_detected_program(tmp_path, entries, folder, expected):
+    program = tmp_path / "WindowsApps" / folder / "app" / "Claude.exe"
+    assert launch.claude_app_id("Other_abc!App\r\n" + "\r\n".join(entries), program) == expected
+
+
+@pytest.mark.parametrize("found", [
+    ["Claude_20.1.0.0_x64__pzs8sxrjxfjjc"],
+    ["AnthropicPBC.Claude_20.1.0.0_x64__fnn82j28hfe8t"],
+    ["Claude_20.1.0.0_x64__pzs8sxrjxfjjc", "AnthropicPBC.Claude_21.0.0.0_x64__fnn82j28hfe8t"],
+], ids=["current", "other", "both"])
+def test_windows_package_finds_either_claude_identity(tmp_path, found):
+    (tmp_path / "app").mkdir()
+    (tmp_path / "app" / "Claude.exe").touch()
+    with (patch.object(launch, "powershell", return_value="\r\n".join(found) + "\r\n") as powershell,
+          patch.object(launch, "windows_package_path", return_value=tmp_path) as package_path):
+        assert launch.windows_package(("claude", "desktop")) == tmp_path / "app" / "Claude.exe"
+    package_path.assert_called_once_with(found[0])
+    script = powershell.call_args.args[0]
+    assert script.index("-Name 'Claude'") < script.index("-Name 'AnthropicPBC.Claude'")
 
 
 def test_windows_package_blocks_the_known_bad_claude_version():
-    with (patch.object(launch, "powershell", return_value="Claude_2.42304.1.0_x64__publisher\n"),
-          pytest.raises(ValueError, match="Update Claude Desktop")):
-        launch.windows_package(("claude", "desktop"))
+    for name in ("Claude", "AnthropicPBC.Claude"):
+        with (patch.object(launch, "powershell", return_value=f"{name}_2.42304.1.0_x64__publisher\n"),
+              pytest.raises(ValueError, match="Update Claude Desktop")):
+            launch.windows_package(("claude", "desktop"))
     with patch.object(launch, "powershell", return_value=""):
         assert launch.windows_package(("claude", "desktop")) is None
     assert launch.windows_package(("gemini", "ide")) is None

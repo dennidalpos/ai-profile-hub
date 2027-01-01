@@ -433,6 +433,8 @@ def test_rebase_keeps_rows_when_removal_is_disabled(tmp_path):
 
 MOVED = "local/Claude-Data/claude_pzs8sxrjxfjjc"
 PACKAGED = "local/Packages/Claude_pzs8sxrjxfjjc/LocalCache/Roaming/Claude"
+OTHER_MOVED = "local/Claude-Data/anthropicpbc.claude_fnn82j28hfe8t"  # The second Store identity of the app.
+OTHER_PACKAGED = "local/Packages/AnthropicPBC.Claude_fnn82j28hfe8t/LocalCache/Roaming/Claude"
 
 
 @pytest.fixture
@@ -452,7 +454,12 @@ def windows_folders(tmp_path, monkeypatch):
     (("roaming/Claude/claude_desktop_config.json", f"{PACKAGED}/claude_desktop_config.json"), "roaming/Claude"),
     ((f"{PACKAGED}/claude_desktop_config.json",), PACKAGED),
     ((), "roaming/Claude"),
-], ids=["moved", "moved-without-config", "network-appdata", "not-moved-yet", "roaming", "package", "none"])
+    ((f"{OTHER_MOVED}/ant-did", "roaming/Claude/claude_desktop_config.json"), OTHER_MOVED),
+    ((f"{OTHER_MOVED}/ant-did", f"{MOVED}/ant-did"), MOVED),
+    ((f"{OTHER_PACKAGED}/claude_desktop_config.json",), OTHER_PACKAGED),
+    ((f"{OTHER_PACKAGED}/claude_desktop_config.json", f"{PACKAGED}/claude_desktop_config.json"), PACKAGED),
+], ids=["moved", "moved-without-config", "network-appdata", "not-moved-yet", "roaming", "package", "none",
+        "other-moved", "both-moved", "other-package", "both-packages"])
 def test_original_claude_desktop_folder_on_windows(windows_folders, files, expected):
     (windows_folders / "local" / "Claude-Data").mkdir(parents=True)  # Claude creates it empty before it moves
     for name in files:

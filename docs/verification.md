@@ -762,3 +762,15 @@ Build and install on this PC: `scripts/build.py` built `ai-profile-hub-0.1.1-bui
 The change was pushed to `main` as `8e3c0f1` on the owner's decision, before the live check below. For that commit CodeQL [53205484209](https://github.com/dennidalpos/ai-profile-hub/actions/runs/53205484209) passed; Test and build [53205485647](https://github.com/dennidalpos/ai-profile-hub/actions/runs/53205485647) was still running when last read.
 
 Not tested: the mode switch in the running app, in either direction. It needs every Claude Desktop window closed, and this work ran inside one of them. After the install the shared file still had the app's own earlier write, so Hub had not switched the mode yet. The steps are in the [manual checklist](manual-qualification-checklist.md#developer-profiles-and-third-party-inference-claude-desktop). macOS and Linux file locations are still unverified.
+
+## Client note, second Store identity and Pygments on 2027-01-01
+
+**Client note.** When another client was chosen in the profile form, the box under **Client** kept its old height until Qt had passed the new one up through the layouts, so a frame drawn in between showed one line of a two-line note. The form settled right after; `new-claude-desktop-profile-dark.png` had caught that frame. The form now updates both layouts at once. The new test fails on the earlier code, and the screenshot was taken again. The other regenerated screenshots differed only in details of the run, such as the random folder name of the fixture, and were not replaced.
+
+**Second Store identity of Claude Desktop.** The code of Claude Desktop lists two package families, `Claude_pzs8sxrjxfjjc` and `AnthropicPBC.Claude_fnn82j28hfe8t`. Detection, the start through Windows activation, and the search for the original's data now know both, the current one first. Activation uses the identity of the program that was detected and never falls back to the other one. Thirteen new test cases use synthetic names and folders. On this PC Hub still resolves Claude Desktop 20.12914.0.0 and its Start menu identity. Not tested: a real package with the second identity, which is not installed here.
+
+**Pygments** moved from 2.21.0 to 2.21.1 (`requirements-dev.txt`), a bugfix release for slow or endless regular expressions in its lexers. It is a development dependency and is not in the package.
+
+Suite on Windows (Python 3.12.10): 468 passed, 8 skipped, run as four groups at once and the thousand-profile budget test alone; ruff clean. An earlier partial run had one timeout of the Windows process list while the PC was at full load, on the old code too; the test passed in the full run. Ubuntu in WSL was not run again: CI covers it after the push. No package was built and the installed Hub is still build 136, without these changes.
+
+CI of the earlier pushes: Test and build passed for `8e3c0f1` ([53205485647](https://github.com/dennidalpos/ai-profile-hub/actions/runs/53205485647)) and for `7f3329b` ([53205742823](https://github.com/dennidalpos/ai-profile-hub/actions/runs/53205742823)), all seven jobs.

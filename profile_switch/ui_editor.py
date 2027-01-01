@@ -28,7 +28,7 @@ class ProfileEditor(QWidget):
         scroll.setWidgetResizable(True)
         scroll.setFrameShape(QFrame.Shape.NoFrame)
         scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
-        content = QWidget()
+        content = self.content = QWidget()
         outer.addWidget(scroll)
         scroll.setWidget(content)
         layout = QVBoxLayout(content)
@@ -192,6 +192,9 @@ class ProfileEditor(QWidget):
                           "Opens in a terminal with its own settings." if target.kind == "cli" else
                           "Opens the desktop app with its own data folder. Quit other instances before you sign in, then check the account in the app.")
         self.target.setAccessibleDescription(self.hint.text())
+        # Qt passes a new note height up one layout per event pass, and a frame drawn in between cuts the note.
+        for widget in (self.hint.parentWidget(), self.content):
+            widget.layout().activate()
 
     def save(self):
         if self.launcher.busy:

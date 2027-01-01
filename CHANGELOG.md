@@ -9,7 +9,7 @@
 - The profile form puts the client note under the client field, lines up all fields and keeps **Save profile** next to them. Settings are grouped by spacing.
 - Shorter texts in the window, the import notice and the remove confirmation. The import notice still covers every earlier warning.
 - Claude Desktop, the ChatGPT desktop app, Antigravity App and Antigravity IDE are no longer marked experimental: the badge, the `· experimental` suffix and the editor note are gone. The Antigravity CLI (`agy`) keeps the marker because Antigravity can reuse a Google sign-in from the operating system's keyring.
-- Development dependencies: Nuitka 4.4.4, zstandard 0.26.0 and ruff 0.17.8 in CI.
+- Development dependencies: Nuitka 4.4.4, zstandard 0.26.0, Pygments 2.21.1 and ruff 0.17.8 in CI.
 - `scripts/capture_ui.py` captures every variant at the screen's pixel ratio (one process per variant) and uses a new fixture folder per run. The window always opens on the primary screen, and large text keeps the default column widths.
 - REFERENCE.md explains how Windows keeps the default-app choice for browser links, why Hub should not run as administrator, where the Codex CLI is looked up and that the Codex desktop logs are shared by all profiles.
 - REFERENCE.md says that distributed packages come from the release-candidate workflow, and how to open the Default apps page of the Hub link entries when the Windows search does not find it.
@@ -25,12 +25,13 @@
 - `setup.cmd` and `setup.sh` also build installers in `setups/installers/`, each with a desktop shortcut: a per-user Inno Setup installer on Windows (Start menu shortcut and uninstaller, no administrator rights), a `.pkg` for `/Applications` on macOS, and on Linux a `tar.gz` with a per-user `install.sh`, a `.deb` for `/opt` and an AppImage (`--install` adds the menu entry and desktop link). A missing installer tool stops the build before compiling; `--no-installer` builds only the package. `python scripts/package_installers.py fetch-appimage-tools` downloads the pinned appimagetool 1.9.1 and runtime 20251108 and checks their SHA-256. The release-candidate workflow keeps the installers with their checksums and provenance.
 
 ### Fixed
+- Windows: Hub also recognizes the second Store identity listed in the code of Claude Desktop (`AnthropicPBC.Claude`), for detection, start and the import and transfer of settings. The current identity comes first when both are installed. Not tried with a real package.
 - Windows: **Import settings from original…** and **Transfer settings to original…** find the data of Claude Desktop after the app has moved it to `%LOCALAPPDATA%\Claude-Data`. Until now they used the old folder.
 - Windows: Hub opened from the last page of its setup inherited a protection of the setup (RedirectionGuard) and passed it to the clients it opened. Codex could then not read its Chrome plugin and did not reconnect the browser extension. The setup now opens Hub through Explorer, so Hub also starts without administrator rights when the setup runs as administrator. With an earlier setup, close Hub and its clients and open Hub from the Start menu.
 - Screen readers: Hub now announces the outcome of each action (profile saved or removed, shortcut created, sessions repaired, transfer cancelled, links sent or not opened, a failed client check, a search without results, a copied path). The clear button of the search field and the scrolling areas have names, Details exposes the whole path, and the note under **Client** describes its field.
 - "Profile not saved." stayed in the status bar after you left the profile form.
 - The window of **Import settings from original…** and **Transfer settings to original…** cut off part of its warning when the screen was too low for it. It now uses the height of the screen; if that is not enough, the choices and the warning scroll, and **I understand** and the buttons stay visible.
-- The note under **Client** in the profile form was cut off when it needed more than one line.
+- The note under **Client** in the profile form was cut off when it needed more than one line, also for an instant after you chose another client.
 - Windows: a Codex profile could not be removed while the browser ran its ChatGPT extension connector, and Hub only said to close the client. It now asks you to close all browser windows; nothing is deleted until then.
 - Windows: removing a Codex profile left read-only files in a hidden `.deleting` folder. They are now deleted with the profile, and earlier leftovers at the next start of Hub.
 - The error of a failed removal stayed on screen after a later removal succeeded.
