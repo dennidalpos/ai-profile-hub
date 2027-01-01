@@ -757,4 +757,6 @@ CI for the earlier pushes, read once: `ceeceb5`, `cabb90d`, `99b7892` and `1f5a5
 
 Providers are unchanged since the previous section: Claude Desktop 20.12914.0.0, Codex 26.1218.14179.0 with PrimaryRuntime 26.1221.1159.0, Antigravity App 2.43.1 and IDE 2.10.0, `claude` 2.1.356, `agy` 1.6.7, Node 26.15.1. Only versions were compared.
 
+Build and install on this PC: `scripts/build.py` built `ai-profile-hub-0.1.1-build136-windows-x64-setup.exe` (SHA-256 `2DF5D2E75A8A44CABB023046FC302028C5FA7C63CE35CDD9C880484A5A0BC95B`) from commit `560696f`, not dirty; EXE 24,385,536 bytes, SHA-256 `B52C52F3E38E4F2BACA2DE060B62D70F466C5707A1D77132FFD9EC7B3947C705`. `scripts/smoke_package.py` passed (evidence `dist/package-smoke/e6ed540985434d6c8758404d07b970ee/`). After a silent per-user install the installed EXE matched, the registered version was 0.1.1.136 and UI Automation read `0.1.1 (build 136, 560696f)`. The two running Claude Desktop instances stayed open.
+
 Not tested: the mode switch in the running app, in either direction. It needs every Claude Desktop window closed, and this work ran inside one of them. macOS and Linux file locations are still unverified.
