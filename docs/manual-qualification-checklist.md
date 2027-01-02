@@ -22,6 +22,7 @@ These checks need a real machine or account and cannot be automated. Record the 
 - [ ] Confirm Hub removes the entry when the sign-in ends and record what Windows shows for the CODEX and CHATGPT choices afterwards.
 - [ ] With a Hub entry still registered, click **Restore original link handlers** in Settings and confirm the Hub entries are gone and Windows Default apps opens with CLAUDE, CODEX and CHATGPT on the original apps.
 - [ ] Confirm the Claude and Codex relay log events can be told apart.
+- [ ] With Hub open, CODEX assigned to it and no Codex profile running, open a harmless `codex://` link: the original ChatGPT app opens, `codex-default-dispatched` is in the log and no `CODEX_*` value is left in `HKCU\Environment`.
 
 ## Codex browser extension (Windows, test accounts)
 - [ ] With the Chrome plugin installed in two Codex profiles, open both and use the extension from each: record which profile reaches the browser.
@@ -45,6 +46,7 @@ Start Hub from the Start menu, not as administrator and not from the last page o
 - [ ] Open a desktop profile, then choose **More**, **Quit this profile's client**: **Launch requested** disappears from the window.
 - [ ] In light and dark appearance, move through the list with the arrow keys and with Ctrl and the arrow keys: the accent bar marks the current row.
 - [ ] Open **More** on a web, a terminal and a desktop profile: only the actions that apply are listed, and **Remove profile…** is last.
+- [ ] Type a name in **New profile** and close the window: Hub asks before it discards the draft, and **Cancel** keeps it.
 - [ ] Reduce the window until **Details** appears, open it and choose **Open profile** there.
 - [ ] On a low or scaled screen, choose **More**, **Import settings from original…**: the whole warning can be read, scrolling if needed, and **I understand** and the buttons stay visible.
 - [ ] With a screen reader, check the list, the **More** menu and the errors of the profile form. Save without a name twice: each time the error is read once.
@@ -56,6 +58,11 @@ Start Hub from the Start menu, not as administrator and not from the last page o
 ## Running client popup
 - [ ] With a desktop client running, start **Sign in**, an import and an export in turn: each lists the process names and PIDs.
 - [ ] Choose Cancel and confirm nothing is closed. Choose Yes and confirm only the listed processes close and the action continues or asks to start again.
+- [ ] With the desktop app closed and a Claude Code or Codex session open in an editor extension, start **Sign in**: Hub does not list that session and does not ask to close it.
+
+## Setup and release candidate
+- [ ] With Hub open and idle, run the setup with `/VERYSILENT /SUPPRESSMSGBOXES /CLOSEAPPLICATIONS /LOG=FILE`: record the exit code and whether the setup closes Hub. Repeat with the normal setup window.
+- [ ] Run the **Release candidate evidence** workflow: the Windows installer name carries the commit count as its build number, not 1.
 
 ## Second Store identity of Claude Desktop (Windows)
 Only on a PC where `Get-AppxPackage AnthropicPBC.Claude` finds a package. Record its version.

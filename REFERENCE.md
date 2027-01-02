@@ -106,7 +106,7 @@ New profiles start empty: they do not see the MCP servers, settings, skills or c
 
 **More → Transfer settings to original…** does the reverse for data and settings only: it merges chosen categories from the profile into the original client's configuration, without touching its account. Close the original client first. A backup with a manifest is written first and can be restored.
 
-Codex history is imported with its session index merged by thread id, and every thread is re-pointed at the profile's own session files so Codex can delete, archive or resume it. If sessions imported by an earlier version cannot be deleted or show up as ghosts, choose **More → Repair imported sessions…** on that Codex profile (close Codex first; a backup is kept). The original client's folders honour `CODEX_HOME`, `CLAUDE_CONFIG_DIR` and `GEMINI_CLI_HOME` when they are set. On Windows, Hub looks for the original Claude Desktop data in `%LOCALAPPDATA%\Claude-Data`, where newer versions of the app can move it, and then in `%APPDATA%\Claude`.
+Codex history is imported with its session index merged by thread id, and every thread is re-pointed at the profile's own session files so Codex can delete, archive or resume it. If sessions imported by an earlier version cannot be deleted or show up as ghosts, choose **More → Repair imported sessions…** on that Codex profile (close Codex first; a backup is kept). The original client's folders honour `CODEX_HOME`, `CLAUDE_CONFIG_DIR` and `GEMINI_CLI_HOME` when they are set, and on Linux the desktop clients' folders honour `XDG_CONFIG_HOME`. On Windows, Hub looks for the original Claude Desktop data in `%LOCALAPPDATA%\Claude-Data`, where newer versions of the app can move it, and then in `%APPDATA%\Claude`.
 
 Before copying, Hub measures the files and size per category, checks the free space on the destination disk and asks for confirmation. A progress bar shows the copy and **Cancel** stops it between files; files already copied stay and are covered by the backup.
 
@@ -261,6 +261,8 @@ The build number `N` is the git commit count at build time. The Windows installe
 - Windows: Inno Setup 6 (`winget install JRSoftware.InnoSetup`). Set `ISCC` to use an `ISCC.exe` outside the standard folders.
 - macOS: `pkgbuild` from the Xcode Command Line Tools.
 - Linux: `dpkg-deb` and the pinned AppImage tools. Download them once with `python scripts/package_installers.py fetch-appimage-tools`, which checks their SHA-256 and saves them in `dist/tools/`. Set `APPIMAGETOOL` and `APPIMAGE_RUNTIME` to use other copies.
+
+Close Hub before you update it with a silent Windows setup (`/VERYSILENT /SUPPRESSMSGBOXES`): if the setup cannot close an open Hub, it changes nothing and ends with exit code 5. Clients opened from Hub can stay open.
 
 The installers are not signed. Windows SmartScreen and macOS Gatekeeper warn before opening them; see [Windows Defender and SmartScreen](#windows-defender-and-smartscreen).
 

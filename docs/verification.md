@@ -831,12 +831,16 @@ Build and install on this PC: `build-installer.ps1` built `ai-profile-hub-0.1.1-
 
 No client was opened from this build and no link was sent.
 
+CI: CodeQL and Test and build passed for `f626cc0` ([53217017897](https://github.com/dennidalpos/ai-profile-hub/actions/runs/53217017897)) and `2ee2f43` ([53218042997](https://github.com/dennidalpos/ai-profile-hub/actions/runs/53218042997)). For `8904710` CodeQL passed and five of the seven jobs of [53218495663](https://github.com/dennidalpos/ai-profile-hub/actions/runs/53218495663) had passed when last read; the two macOS jobs were running or waiting for a runner. The last three commits change documentation only.
+
 ## Open checks on 2027-01-02
 
 - Claude Desktop: the switch of the third-party mode in the running app, a real package with the second Store identity, and the import after the app has moved its data.
 - Screen reader: NVDA after the change to the form error, the whole path in Details, a person listening, Narrator, the installed EXE, and VoiceOver on macOS.
 - Accounts and browser: the sign-in returns of Google, of a connector and of Antigravity, and the removal of a Codex profile while Chrome runs its extension.
 - The macOS and Linux locations of the shared `Claude-3p` folder, documented by Anthropic and not tried.
-- From the code audit above: a real `codex://` link handed to the original Store app, and a run of the release-candidate workflow.
+- From the code audit above: a real `codex://` link handed to the original Store app, a sign-in while only an editor extension runs Claude Code or Codex, and a run of the release-candidate workflow.
+- Build 145: no client was opened from it yet, and the reason the silent setup could not close an open Hub is unknown.
+- The two macOS jobs of Test and build for `8904710`.
 
 The steps are in the [manual checklist](manual-qualification-checklist.md).
